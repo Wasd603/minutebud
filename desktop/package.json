@@ -1,7 +1,7 @@
 {
   "name": "minutebud-desktop",
   "productName": "minutebud",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "minutebud \u2014 meeting transcript creator",
   "main": "main.js",
   "license": "MIT",
