@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=minutebud
+GenericName=Meeting Transcript Creator
+Comment=Transcribe meetings with whisper.cpp (English, Hungarian, Romanian)
+Exec=minutebud
+Icon=minutebud
+Terminal=true
+Categories=Utility;AudioVideo;
+Keywords=transcription;whisper;meetings;speech;

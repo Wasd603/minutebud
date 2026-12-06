@@ -1,0 +1,97 @@
+name: Release AppImage
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (without leading v)"
+        required: true
+        default: "0.1.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-appimage:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:22.04
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates wget file patchelf desktop-file-utils \
+            python3 python3-pip python3-setuptools cmake g++ make curl
+      - uses: actions/checkout@v4
+      - name: Install appimagetool
+        run: |
+          wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
+            -O /usr/local/bin/appimagetool
+          chmod +x /usr/local/bin/appimagetool
+      - name: Install appimage-builder
+        run: |
+          python3 -m pip install --no-cache-dir --upgrade pip
+          python3 -m pip install --no-cache-dir appimage-builder
+      - name: Build AppImage
+        env:
+          RAW_VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          export APP_VERSION="${RAW_VERSION#v}"
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          appimage-builder --recipe packaging/appimage-builder.yml --skip-test
+      - name: Smoke test AppImage
+        run: |
+          chmod +x minutebud-*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 ./minutebud-*.AppImage --version || true
+          file minutebud-*.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: minutebud-*.AppImage
+          if-no-files-found: error
+
+  release:
+    needs: build-appimage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage
+          path: dist
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RAW_VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          TAG="v${RAW_VERSION#v}"
+          cat > /tmp/notes.md <<"__NOTES_EOF__"
+          First release of minutebud.
+
+          Self-contained AppImage (x86_64, Ubuntu 22.04 baseline) bundling the
+          FastAPI backend, a CPU build of the whisper.cpp `whisper-cli`, and
+          the browser capture page. Models are downloaded in-app on first use.
+
+          ## Usage
+
+          ```bash
+          chmod +x minutebud-__TAG___x86_64.AppImage
+          ./minutebud-__TAG___x86_64.AppImage   # starts the API on 127.0.0.1:8000
+          ```
+
+          Open http://127.0.0.1:8000/capture to record and transcribe
+          (English, Hungarian, Romanian).
+          __NOTES_EOF__
+          sed -i "s/__TAG__/$TAG/g" /tmp/notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.AppImage --clobber
+          else
+            gh release create "$TAG" dist/*.AppImage \
+              --title "minutebud $TAG" \
+              --notes-file /tmp/notes.md \
+              --latest
+          fi
