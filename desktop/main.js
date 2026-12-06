@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, ipcMain, protocol, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, protocol, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const url = require("url");
@@ -84,6 +84,13 @@ app.on("second-instance", () => {
 app.whenReady().then(() => {
   registerAppProtocol();
   ipcMain.handle("minutebud:request", (_ev, route, payload) => api.handle(route, payload));
+  ipcMain.handle("minutebud:pickFolder", async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "Choose minutebud save location",
+      properties: ["openDirectory", "createDirectory"],
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
   createWindow();
 });
 

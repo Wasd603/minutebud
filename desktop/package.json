@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder",
-    "test": "node --test desktop.test.js"
+    "test": "node --test"
   },
   "devDependencies": {
     "electron": "^33.0.0"

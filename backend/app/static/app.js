@@ -39,6 +39,12 @@ const notesGenerateBtn = document.getElementById("detail-notes-generate");
 const notesCopyBtn = document.getElementById("detail-notes-copy");
 const notesStatusEl = document.getElementById("detail-notes-status");
 const notesEl = document.getElementById("detail-notes");
+const settingsTabBtn = document.getElementById("settings-tab");
+const settingsDataDirInput = document.getElementById("settings-data-dir");
+const settingsBrowseBtn = document.getElementById("settings-browse");
+const settingsSaveBtn = document.getElementById("settings-save");
+const settingsCurrentEl = document.getElementById("settings-current");
+const settingsStatusEl = document.getElementById("settings-status");
 const modelRowsEl = document.getElementById("model-rows");
 const modelRowTpl = document.getElementById("model-row-tpl");
 
@@ -68,6 +74,8 @@ function showTab(name) {
   $("section#record").hidden = name !== "record";
   $("section#meetings").hidden = name !== "meetings";
   $("section#models").hidden = name !== "models";
+  $("section#settings").hidden = name !== "settings";
+  if (name === "settings") refreshSettings();
   if (name === "models") refreshModels(); else stopModelPolling();
   if (name === "meetings") {
     showMeetingList();
@@ -676,6 +684,58 @@ async function generateNotes() {
   }
 }
 
+async function refreshSettings() {
+  try {
+    const cfg = await api("GET /api/app-settings").then(assertOk);
+    settingsDataDirInput.value = cfg.data_dir || "";
+    settingsCurrentEl.textContent = "";
+    const lines = [
+      "Save location: " + (cfg.data_dir || "(default) — " + cfg.effective.data_root),
+      "Recordings: " + cfg.effective.recordings_dir,
+      "Models: " + cfg.effective.models_dir,
+    ];
+    for (const line of lines) {
+      const p = document.createElement("div");
+      p.textContent = line;
+      settingsCurrentEl.append(p);
+    }
+    if (cfg.env_pinned) {
+      const p = document.createElement("div");
+      p.className = "placeholder";
+      p.textContent = "MINUTEBUD_DATA_DIR is set in the environment and takes priority.";
+      settingsCurrentEl.append(p);
+    }
+  } catch (err) {
+    settingsStatusEl.textContent = "Could not load settings: " + err.message;
+  }
+}
+
+async function applySettings() {
+  const dir = settingsDataDirInput.value.trim();
+  if (!dir) {
+    settingsStatusEl.textContent = "Enter a folder path.";
+    return;
+  }
+  settingsSaveBtn.disabled = true;
+  settingsStatusEl.textContent = "Applying…";
+  try {
+    const cfg = await api("PUT /api/app-settings", { json: { data_dir: dir } }).then(assertOk);
+    settingsStatusEl.textContent = "Save location set to " + cfg.data_dir;
+    refreshSettings();
+    refreshForm();
+  } catch (err) {
+    settingsStatusEl.textContent = "Failed: " + err.message;
+  } finally {
+    settingsSaveBtn.disabled = false;
+  }
+}
+
+async function browseSettingsDir() {
+  if (!isDesktop) return;
+  const dir = await window.minutebud.pickFolder();
+  if (dir) settingsDataDirInput.value = dir;
+}
+
 async function deleteMeeting(meetingId) {
   try {
     assertOk(await api("DELETE /api/meetings/" + encodeURIComponent(meetingId)));
@@ -771,6 +831,9 @@ saveFileBtn.addEventListener("click", saveImportedFile);
 detailBackBtn.addEventListener("click", () => { showMeetingList(); refreshMeetings(); });
 detailSaveBtn.addEventListener("click", saveMeetingDetails);
 detailTranscribeBtn.addEventListener("click", transcribeMeeting);
+if (isDesktop) settingsTabBtn.hidden = false;
+settingsSaveBtn.addEventListener("click", applySettings);
+settingsBrowseBtn.addEventListener("click", browseSettingsDir);
 notesKeySaveBtn.addEventListener("click", saveNotesKey);
 notesCustomCheckbox.addEventListener("change", updateNotesUI);
 notesGenerateBtn.addEventListener("click", generateNotes);

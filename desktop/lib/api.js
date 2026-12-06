@@ -1,6 +1,6 @@
 "use strict";
 
-const { config } = require("./config");
+const { config, setDataDir, settingsSnapshot } = require("./config");
 const models = require("./models");
 const meetings = require("./meetings");
 const notes = require("./notes");
@@ -19,6 +19,16 @@ async function handle(route, payload) {
         use_gpu: config.useGpu,
         languages: config.languages,
       });
+    }
+    if (route === "GET /api/app-settings") {
+      return ok(settingsSnapshot());
+    }
+    if (route === "PUT /api/app-settings") {
+      if (!body.data_dir || !String(body.data_dir).trim()) {
+        return err(400, "missing data_dir");
+      }
+      const target = await setDataDir(body.data_dir);
+      return ok({ ...settingsSnapshot(), data_dir: target });
     }
     if (route === "GET /api/languages") {
       return ok({ languages: config.languages, default: config.defaultLanguage });

@@ -32,10 +32,18 @@ cd desktop && npm run dist
 ```
 
 The AppImage (installable e.g. with Gear Lever) opens the GUI directly.
-In packaged apps, data lives in the OS user-data dir (e.g.
-`~/.local/share/minutebud` on Linux): models, recordings and the
-OpenRouter key. Whisper models can be downloaded from the Models tab
-inside the app.
+Whisper models can be downloaded from the Models tab inside the app.
+
+The save location is user-configurable in the app: the desktop app has
+a **Settings** tab where any writable folder can be chosen (native
+folder picker or a typed path). The choice is persisted in
+`settings.json` in the OS user-data dir, applied immediately, and
+existing data (models, recordings, API key) is moved to the new
+location. Unwritable locations are rejected with a clear error. This
+matters because a packaged AppImage is read-only — the default data
+location for packaged apps is the OS user-data dir (e.g.
+`~/.local/share/minutebud` on Linux), and the Settings tab lets you
+point it anywhere else.
 
 Environment overrides (all optional): `MINUTEBUD_WHISPER_BIN`,
 `MINUTEBUD_MODELS_DIR`, `MINUTEBUD_RECORDINGS_DIR`,

@@ -433,3 +433,25 @@ def test_desktop_main_is_self_contained(client):
         "PUT /api/notes/config/api-key",
     ):
         assert route in api_js, route
+
+
+def test_desktop_settings_wiring(client):
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent.parent
+    api_js = (root / "desktop" / "lib" / "api.js").read_text(encoding="utf8")
+    assert "GET /api/app-settings" in api_js
+    assert "PUT /api/app-settings" in api_js
+    config_js = (root / "desktop" / "lib" / "config.js").read_text(encoding="utf8")
+    assert "function setDataDir" in config_js
+    assert "settings.json" in config_js
+    preload_js = (root / "desktop" / "preload.js").read_text(encoding="utf8")
+    assert "pickFolder" in preload_js
+    main_js = (root / "desktop" / "main.js").read_text(encoding="utf8")
+    assert "minutebud:pickFolder" in main_js
+    app_js = (root / "backend" / "app" / "static" / "app.js").read_text(encoding="utf8")
+    assert "GET /api/app-settings" in app_js
+    assert "PUT /api/app-settings" in app_js
+    index_html = (root / "backend" / "app" / "static" / "index.html").read_text(encoding="utf8")
+    assert 'id="settings-data-dir"' in index_html
+    assert 'id="settings-browse"' in index_html
