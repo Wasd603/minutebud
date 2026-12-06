@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const BACKEND_ROOT = path.join(__dirname, "..", "..", "backend");
+const DESKTOP_ROOT = path.join(__dirname, "..");
 
 function electronApp() {
   try {
@@ -24,7 +24,7 @@ function settingsFile() {
   if (process.env.MINUTEBUD_SETTINGS_FILE) return process.env.MINUTEBUD_SETTINGS_FILE;
   const app = electronApp();
   if (app) return path.join(app.getPath("userData"), "settings.json");
-  return path.join(BACKEND_ROOT, "data", "settings.json");
+  return path.join(DESKTOP_ROOT, "data", "settings.json");
 }
 
 function loadSettings() {
@@ -50,17 +50,17 @@ function dataRoot() {
   if (process.env.MINUTEBUD_DATA_DIR) return process.env.MINUTEBUD_DATA_DIR;
   if (appSettings.data_dir) return appSettings.data_dir;
   if (packaged()) return defaultDataRoot();
-  return path.join(BACKEND_ROOT, "data");
+  return path.join(DESKTOP_ROOT, "data");
 }
 
 const config = {
   get whisperBin() {
     if (process.env.MINUTEBUD_WHISPER_BIN) return process.env.MINUTEBUD_WHISPER_BIN;
-    const packagedBackend = path.join(process.resourcesPath || "", "backend");
-    const base = packaged() && fs.existsSync(packagedBackend)
-      ? packagedBackend
-      : BACKEND_ROOT;
-    return path.join(base, "vendor", "whisper.cpp", "build", "bin", "whisper-cli");
+    const resources = process.resourcesPath || "";
+    const vendorBase = packaged() && fs.existsSync(path.join(resources, "vendor"))
+      ? resources
+      : DESKTOP_ROOT;
+    return path.join(vendorBase, "vendor", "whisper.cpp", "build", "bin", "whisper-cli");
   },
   get modelsDir() { return process.env.MINUTEBUD_MODELS_DIR || path.join(dataRoot(), "models"); },
   get recordingsDir() { return process.env.MINUTEBUD_RECORDINGS_DIR || path.join(dataRoot(), "recordings"); },
@@ -77,7 +77,12 @@ const config = {
   downloadTimeoutS: 900,
   transcribeTimeoutS: 1800,
   notesModel: process.env.MINUTEBUD_NOTES_MODEL || "openai/gpt-4o-mini",
-  staticDir: process.env.MINUTEBUD_STATIC_DIR || path.join(BACKEND_ROOT, "app", "static"),
+  get staticDir() {
+    if (process.env.MINUTEBUD_STATIC_DIR) return process.env.MINUTEBUD_STATIC_DIR;
+    const packagedStatic = path.join(process.resourcesPath || "", "static");
+    if (packaged() && fs.existsSync(path.join(packagedStatic, "index.html"))) return packagedStatic;
+    return path.join(DESKTOP_ROOT, "static");
+  },
 };
 
 function moveEntry(from, to) {
@@ -153,7 +158,7 @@ function settingsSnapshot() {
 
 module.exports = {
   config,
-  BACKEND_ROOT,
+  DESKTOP_ROOT,
   setDataDir,
   settingsSnapshot,
   settingsFile,

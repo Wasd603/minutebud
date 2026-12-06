@@ -4,10 +4,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACKEND_DIR="$(dirname "$SCRIPT_DIR")"
+APP_DIR="$(dirname "$SCRIPT_DIR")"
 REPO_URL="${MINUTEBUD_WHISPER_REPO:-https://github.com/ggml-org/whisper.cpp}"
 BACKEND="${MINUTEBUD_WHISPER_BACKEND:-cpu}"
-SRC_DIR="$BACKEND_DIR/vendor/whisper.cpp"
+SRC_DIR="$APP_DIR/vendor/whisper.cpp"
 BUILD_DIR="$SRC_DIR/build"
 JOBS="${MINUTEBUD_BUILD_JOBS:-$(nproc 2>/dev/null || echo 4)}"
 

@@ -2,7 +2,7 @@
   "name": "minutebud-desktop",
   "productName": "minutebud",
   "version": "0.2.0",
-  "description": "minutebud \u2014 meeting transcript creator (desktop shell)",
+  "description": "minutebud \u2014 meeting transcript creator",
   "main": "main.js",
   "license": "MIT",
   "scripts": {
@@ -22,18 +22,12 @@
     ],
     "extraResources": [
       {
-        "from": "../backend",
-        "to": "backend",
-        "filter": [
-          "**/*",
-          "!tests/**",
-          "**/__pycache__/**",
-          "!data/**"
-        ]
+        "from": "static",
+        "to": "static"
       },
       {
-        "from": "../backend/vendor",
-        "to": "backend/vendor",
+        "from": "vendor",
+        "to": "vendor",
         "filter": [
           "whisper.cpp/build/bin/whisper-cli"
         ]
