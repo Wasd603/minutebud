@@ -26,7 +26,9 @@ jobs:
           apt-get install -y --no-install-recommends \
             git ca-certificates wget file patchelf desktop-file-utils \
             python3 python3-pip python3-setuptools cmake g++ make curl
-      - uses: actions/checkout@v5
+      - name: Clone repository
+        run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/${GITHUB_REPOSITORY}.git" .
       - name: Install appimagetool
         run: |
           wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
