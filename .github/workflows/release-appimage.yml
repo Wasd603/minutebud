@@ -97,7 +97,8 @@ jobs:
             for ASSET in $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.[].name'); do
               gh release delete-asset "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --yes || true
             done
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file /tmp/notes.md --latest
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --notes-file /tmp/notes.md --latest --draft=false
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/*.AppImage
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" dist/*.AppImage \
