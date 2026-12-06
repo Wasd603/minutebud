@@ -1,0 +1,75 @@
+name: Build AppImage
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone repository
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - name: Build whisper-cli
+        run: |
+          desktop/scripts/build_whisper.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install and test
+        run: |
+          cd desktop
+          npm ci
+          npm test
+      - name: Build AppImage
+        run: |
+          cd desktop
+          npx electron-builder --linux AppImage --publish never
+      - name: Collect artifacts and checksums
+        run: |
+          mkdir -p out
+          cp desktop/dist/*.AppImage out/
+          cd out
+          sha256sum *.AppImage > SHA256SUMS.txt
+          ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: out/*
+          if-no-files-found: error
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          TAG="v${VERSION#v}"
+          cat > /tmp/notes.md <<"__NOTES_EOF__"
+          minutebud desktop app release. Self-contained Linux AppImage
+          built with electron-builder: the Electron main process invokes a
+          bundled whisper-cli binary, downloads models from Hugging Face,
+          manages meetings on disk and generates AI meeting notes via
+          OpenRouter. Recordings, models and settings live in a writable
+          save location (Settings tab), never inside the read-only AppImage.
+
+          Verify with SHA256SUMS.txt. English, Hungarian and Romanian are
+          supported.
+          __NOTES_EOF__
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            for ASSET in $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.[].name'); do
+              gh release delete-asset "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --yes || true
+            done
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --notes-file /tmp/notes.md --latest --draft=false
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" out/*
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" out/* \
+              --title "minutebud $TAG" \
+              --notes-file /tmp/notes.md \
+              --latest
+          fi
