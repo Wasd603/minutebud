@@ -231,3 +231,69 @@ def test_capture_page_has_record_button_and_timer(client):
     assert 'id="start"' in resp.text
     assert 'id="timer"' in resp.text
     assert "Meetings" in resp.text
+
+
+def test_meeting_metadata_rename_language_tags(client):
+    saved = _save_meeting(client, "meeting.webm")
+    resp = client.patch(
+        "/api/meetings/" + saved["id"],
+        json={"name": "Weekly sync", "language": "hu", "tags": ["Team", " weekly ", "Team", ""]},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["name"] == "Weekly sync"
+    assert body["language"] == "hu"
+    assert body["tags"] == ["Team", "weekly"]
+
+    resp = client.get("/api/meetings")
+    entry = [m for m in resp.json()["meetings"] if m["id"] == saved["id"]][0]
+    assert entry["name"] == "Weekly sync"
+    assert entry["tags"] == ["Team", "weekly"]
+
+    detail = client.get("/api/meetings/" + saved["id"]).json()
+    assert detail["name"] == "Weekly sync"
+    assert detail["language"] == "hu"
+    assert detail["transcript"] is None
+
+
+def test_meeting_metadata_bad_language(client):
+    saved = _save_meeting(client)
+    resp = client.patch("/api/meetings/" + saved["id"], json={"language": "de"})
+    assert resp.status_code == 400
+
+
+def test_save_recording_with_tags_and_name(client):
+    resp = client.post(
+        "/api/meetings",
+        files={"file": ("board.webm", b"RIFF-data", "audio/webm")},
+        data={"name": "Board meeting", "tags": "board,  q1 ,board"},
+    )
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["name"] == "Board meeting"
+    assert body["tags"] == ["board", "q1"]
+
+
+def test_meeting_transcript_persisted(client, settings):
+    saved = _save_meeting(client)
+    _install_fake_model(client)
+    with patch("app.whisper.run_transcription", side_effect=_fake_run), patch(
+        "app.whisper.binary_available", return_value=True
+    ):
+        resp = client.post(
+            "/api/meetings/" + saved["id"] + "/transcribe",
+            data={"language": "ro", "model": "base"},
+        )
+    assert resp.status_code == 200
+    detail = client.get("/api/meetings/" + saved["id"]).json()
+    assert detail["transcript"]["language"] == "ro"
+    assert "Hello world" in detail["transcript"]["text"]
+
+
+def test_delete_meeting_removes_metadata(client, settings):
+    saved = _save_meeting(client)
+    client.patch("/api/meetings/" + saved["id"], json={"tags": ["x"]})
+    resp = client.delete("/api/meetings/" + saved["id"])
+    assert resp.status_code == 200
+    leftovers = [p.name for p in settings.recordings_dir.iterdir()]
+    assert leftovers == []

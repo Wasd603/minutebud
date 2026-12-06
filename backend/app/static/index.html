@@ -9,17 +9,22 @@
 <body>
 <h1>minutebud</h1>
 <nav id="tabs" class="row">
-  <button class="tab active" data-tab="capture">Record</button>
+  <button class="tab active" data-tab="record">Record</button>
   <button class="tab" data-tab="meetings">Meetings</button>
   <button class="tab" data-tab="models">Models</button>
 </nav>
 
-<section id="capture">
+<section id="record">
   <fieldset>
     <legend>Audio source</legend>
     <label><input type="radio" name="source" value="microphone" checked /> Microphone</label>
     <label><input type="radio" name="source" value="device" /> Device / tab audio</label>
     <label><input type="radio" name="source" value="file" /> Import audio file</label>
+  </fieldset>
+  <fieldset>
+    <legend>Details (optional)</legend>
+    <label>Name <input type="text" id="record-name" placeholder="e.g. Weekly sync" /></label>
+    <label>Tags <input type="text" id="record-tags" placeholder="comma separated, e.g. team, weekly" /></label>
   </fieldset>
   <div class="row">
     <label id="file-label" hidden>File <input type="file" id="file" accept=".wav,.mp3,.m4a,.flac,.ogg,.opus,.webm,.mp4" /></label>
@@ -32,26 +37,54 @@
 </section>
 
 <section id="meetings" hidden>
-  <fieldset>
-    <legend>Transcription</legend>
-    <label>Language <select id="language"></select></label>
-    <label>Model <select id="model"></select></label>
-    <label><input type="checkbox" id="use-gpu" /> Use GPU (if available)</label>
-  </fieldset>
-  <table id="meeting-table">
-    <thead>
-      <tr><th>Meeting</th><th>Size</th><th>Recorded</th><th></th></tr>
-    </thead>
-    <tbody id="meeting-rows"></tbody>
-  </table>
-  <template id="meeting-row-tpl">
-    <tr>
-      <td class="meeting-name"></td>
-      <td class="meeting-size"></td>
-      <td class="meeting-date"></td>
-      <td class="meeting-actions row"></td>
-    </tr>
-  </template>
+  <div id="meeting-list">
+    <div id="tag-filter" class="row"></div>
+    <table id="meeting-table">
+      <thead>
+        <tr><th>Meeting</th><th>Tags</th><th>Size</th><th>Recorded</th><th></th></tr>
+      </thead>
+      <tbody id="meeting-rows"></tbody>
+    </table>
+    <template id="meeting-row-tpl">
+      <tr class="meeting-row">
+        <td class="meeting-name"></td>
+        <td class="meeting-tags"></td>
+        <td class="meeting-size"></td>
+        <td class="meeting-date"></td>
+        <td class="meeting-actions row"></td>
+      </tr>
+    </template>
+  </div>
+
+  <div id="meeting-detail" hidden>
+    <button id="detail-back">&larr; All meetings</button>
+    <fieldset>
+      <legend>Details</legend>
+      <label>Name <input type="text" id="detail-name" /></label>
+      <label>Tags <input type="text" id="detail-tags" placeholder="comma separated" /></label>
+      <label>Language <select id="detail-language"></select></label>
+      <label>Model <select id="detail-model"></select></label>
+      <label><input type="checkbox" id="detail-gpu" /> Use GPU (if available)</label>
+      <div class="row">
+        <button id="detail-save">Save details</button>
+        <button id="detail-transcribe">Transcribe</button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Transcription</legend>
+      <div id="detail-status"></div>
+      <div id="detail-transcript" class="transcript"></div>
+      <div class="row">
+        <button id="copy-text" disabled>Copy</button>
+        <button id="download-txt" disabled>Download .txt</button>
+        <button id="download-srt" disabled>Download .srt</button>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>AI meeting notes</legend>
+      <p id="detail-notes" class="placeholder">AI meeting notes are not implemented yet.</p>
+    </fieldset>
+  </div>
 </section>
 
 <section id="models" hidden>
@@ -73,15 +106,6 @@
 
 <p id="status"></p>
 <p id="error"></p>
-<div id="result" hidden>
-  <div class="row">
-    <button id="copy-text">Copy</button>
-    <button id="download-txt">Download .txt</button>
-    <button id="download-srt">Download .srt</button>
-  </div>
-  <div id="result-text"></div>
-  <div id="result-segments"></div>
-</div>
 <script src="/static/app.js"></script>
 </body>
 </html>

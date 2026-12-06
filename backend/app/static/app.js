@@ -1,9 +1,8 @@
 "use strict";
 
 const sourceRadios = document.querySelectorAll('input[name="source"]');
-const languageSelect = document.getElementById("language");
-const modelSelect = document.getElementById("model");
-const gpuCheckbox = document.getElementById("use-gpu");
+const recordNameInput = document.getElementById("record-name");
+const recordTagsInput = document.getElementById("record-tags");
 const startBtn = document.getElementById("start");
 const stopBtn = document.getElementById("stop");
 const fileLabel = document.getElementById("file-label");
@@ -12,11 +11,24 @@ const saveFileBtn = document.getElementById("save-file");
 const timerEl = document.getElementById("timer");
 const statusEl = document.getElementById("status");
 const errorEl = document.getElementById("error");
-const resultEl = document.getElementById("result");
-const resultTextEl = document.getElementById("result-text");
-const resultSegmentsEl = document.getElementById("result-segments");
+const meetingListEl = document.getElementById("meeting-list");
+const tagFilterEl = document.getElementById("tag-filter");
 const meetingRowsEl = document.getElementById("meeting-rows");
 const meetingRowTpl = document.getElementById("meeting-row-tpl");
+const detailEl = document.getElementById("meeting-detail");
+const detailBackBtn = document.getElementById("detail-back");
+const detailNameInput = document.getElementById("detail-name");
+const detailTagsInput = document.getElementById("detail-tags");
+const detailLanguageSelect = document.getElementById("detail-language");
+const detailModelSelect = document.getElementById("detail-model");
+const detailGpuCheckbox = document.getElementById("detail-gpu");
+const detailSaveBtn = document.getElementById("detail-save");
+const detailTranscribeBtn = document.getElementById("detail-transcribe");
+const detailStatusEl = document.getElementById("detail-status");
+const detailTranscriptEl = document.getElementById("detail-transcript");
+const copyBtn = document.getElementById("copy-text");
+const downloadTxtBtn = document.getElementById("download-txt");
+const downloadSrtBtn = document.getElementById("download-srt");
 const modelRowsEl = document.getElementById("model-rows");
 const modelRowTpl = document.getElementById("model-row-tpl");
 
@@ -25,8 +37,10 @@ let chunks = [];
 let activeStream = null;
 let lastResult = null;
 let timerInterval = null;
-let recordStartedAt = null;
 let modelPollTimer = null;
+let activeTag = null;
+let currentMeeting = null;
+let meetingsCache = [];
 
 function $(sel) { return document.querySelector(sel); }
 function selectedSource() {
@@ -39,11 +53,14 @@ function showTab(name) {
   for (const btn of document.querySelectorAll(".tab")) {
     btn.classList.toggle("active", btn.dataset.tab === name);
   }
-  $("section#capture").hidden = name !== "capture";
+  $("section#record").hidden = name !== "record";
   $("section#meetings").hidden = name !== "meetings";
   $("section#models").hidden = name !== "models";
   if (name === "models") refreshModels(); else stopModelPolling();
-  if (name === "meetings") refreshMeetings();
+  if (name === "meetings") {
+    showMeetingList();
+    refreshMeetings();
+  }
 }
 function stopModelPolling() {
   if (modelPollTimer) { clearInterval(modelPollTimer); modelPollTimer = null; }
@@ -81,22 +98,26 @@ function updateSourceUI() {
   stopBtn.hidden = isFile;
 }
 
+function parseTags(text) {
+  return text.split(",").map((t) => t.trim()).filter(Boolean);
+}
+
 async function refreshForm() {
   try {
     const [langs, models] = await Promise.all([
       fetch("/api/languages").then((r) => r.json()),
       fetch("/api/models").then((r) => r.json()),
     ]);
-    if (!languageSelect.options.length) {
+    if (!detailLanguageSelect.options.length) {
       for (const code of langs.languages) {
-        languageSelect.append(new Option(code, code, false, code === langs.default));
+        detailLanguageSelect.append(new Option(code, code, false, code === langs.default));
       }
     }
     const installed = (models.models || []).filter((m) => m.installed);
     const usable = installed.length ? installed : models.models || [];
-    modelSelect.textContent = "";
+    detailModelSelect.textContent = "";
     for (const m of usable) {
-      modelSelect.append(new Option(m.id, m.id));
+      detailModelSelect.append(new Option(m.id, m.id, false, m.id === models.models[0]?.id));
     }
   } catch (err) {
     setError("Could not load languages/models: " + err);
@@ -104,18 +125,19 @@ async function refreshForm() {
 }
 
 function startTimer() {
-  recordStartedAt = Date.now();
   timerEl.textContent = "00:00";
   timerInterval = setInterval(() => {
-    const elapsed = Math.floor((Date.now() - recordStartedAt) / 1000);
+    const elapsed = Math.floor((Date.now() - (timerEl.dataset.startedAt || Date.now())) / 1000);
     const m = String(Math.floor(elapsed / 60)).padStart(2, "0");
     const s = String(elapsed % 60).padStart(2, "0");
     timerEl.textContent = m + ":" + s;
   }, 500);
+  timerEl.dataset.startedAt = Date.now();
 }
 
 function stopTimer() {
   if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+  delete timerEl.dataset.startedAt;
   timerEl.textContent = "00:00";
 }
 
@@ -142,6 +164,8 @@ async function startRecording() {
   startBtn.disabled = true;
   stopBtn.disabled = false;
   sourceRadios.forEach((r) => (r.disabled = true));
+  recordNameInput.disabled = true;
+  recordTagsInput.disabled = true;
   startTimer();
   setStatus("Recording from " + (selectedSource() === "microphone" ? "microphone" : "device audio") + "…");
 }
@@ -156,6 +180,8 @@ async function saveRecording() {
   stopStream();
   startBtn.disabled = false;
   sourceRadios.forEach((r) => (r.disabled = false));
+  recordNameInput.disabled = false;
+  recordTagsInput.disabled = false;
   if (!chunks.length) {
     setStatus("");
     return;
@@ -164,11 +190,15 @@ async function saveRecording() {
   const form = new FormData();
   const name = new Date().toISOString().replace(/[:.]/g, "-") + ".webm";
   form.append("file", new Blob(chunks, { type: "audio/webm" }), name);
+  form.append("name", recordNameInput.value);
+  form.append("tags", recordTagsInput.value);
   try {
     const resp = await fetch("/api/meetings", { method: "POST", body: form });
     const body = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
     setStatus("Saved to Meetings: " + body.id);
+    recordNameInput.value = "";
+    recordTagsInput.value = "";
   } catch (err) {
     setStatus("");
     setError("Saving recording failed: " + err.message);
@@ -185,22 +215,19 @@ async function saveImportedFile() {
   setStatus("Saving " + file.name + "…");
   const form = new FormData();
   form.append("file", file, file.name);
+  form.append("name", recordNameInput.value || file.name);
+  form.append("tags", recordTagsInput.value);
   try {
     const resp = await fetch("/api/meetings", { method: "POST", body: form });
     const body = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
     setStatus("Saved to Meetings: " + body.id);
+    recordNameInput.value = "";
+    recordTagsInput.value = "";
   } catch (err) {
     setStatus("");
     setError("Saving file failed: " + err.message);
   }
-}
-
-function hideResult() {
-  resultEl.hidden = true;
-  resultTextEl.textContent = "";
-  resultSegmentsEl.textContent = "";
-  lastResult = null;
 }
 
 function formatTime(seconds) {
@@ -219,11 +246,15 @@ function srtTime(seconds) {
   return h + ":" + m + ":" + s + "," + String(ms % 1000).padStart(3, "0");
 }
 
-function showResult(body) {
-  lastResult = body;
-  resultTextEl.textContent = body.text || "";
-  resultSegmentsEl.textContent = "";
-  for (const seg of body.segments || []) {
+function renderTranscript(container, result) {
+  container.textContent = "";
+  if (!result || (!result.text && !(result.segments || []).length)) {
+    container.textContent = "No transcript yet — press Transcribe.";
+    container.classList.add("placeholder");
+    return;
+  }
+  container.classList.remove("placeholder");
+  for (const seg of result.segments || []) {
     const div = document.createElement("div");
     div.className = "segment";
     const time = document.createElement("time");
@@ -231,9 +262,20 @@ function showResult(body) {
     const text = document.createElement("span");
     text.textContent = seg.text;
     div.append(time, text);
-    resultSegmentsEl.append(div);
+    container.append(div);
   }
-  resultEl.hidden = false;
+}
+
+function exportResult(kind) {
+  if (!lastResult) return;
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  if (kind === "txt") {
+    download("minutebud-" + stamp + ".txt", lastResult.text || "", "text/plain");
+  } else if (kind === "srt") {
+    download("minutebud-" + stamp + ".srt", buildSrt(lastResult.segments), "application/x-subrip");
+  } else if (kind === "copy") {
+    navigator.clipboard.writeText(lastResult.text || "");
+  }
 }
 
 function download(filename, text, type) {
@@ -251,21 +293,21 @@ function buildSrt(segments) {
   }).join("\n");
 }
 
-function exportResult(kind) {
-  if (!lastResult) return;
-  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-  if (kind === "txt") {
-    download("minutebud-" + stamp + ".txt", lastResult.text || "", "text/plain");
-  } else if (kind === "srt") {
-    download("minutebud-" + stamp + ".srt", buildSrt(lastResult.segments), "application/x-subrip");
-  } else if (kind === "copy") {
-    navigator.clipboard.writeText(lastResult.text || "");
-  }
+function updateExportButtons() {
+  copyBtn.disabled = !lastResult;
+  downloadTxtBtn.disabled = !lastResult;
+  downloadSrtBtn.disabled = !lastResult;
 }
 
 function formatBytes(bytes) {
   if (bytes > 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
   return Math.max(1, Math.round(bytes / 1024)) + " kB";
+}
+
+function showMeetingList() {
+  meetingListEl.hidden = false;
+  detailEl.hidden = true;
+  currentMeeting = null;
 }
 
 async function refreshMeetings() {
@@ -279,58 +321,119 @@ async function refreshMeetings() {
     setError("Could not load meetings: " + err.message);
     return;
   }
+  meetingsCache = meetings;
+
+  const tags = new Set();
+  for (const m of meetings) for (const t of m.tags || []) tags.add(t);
+  tagFilterEl.textContent = "";
+  const allBtn = document.createElement("button");
+  allBtn.textContent = "All";
+  allBtn.classList.toggle("active", activeTag === null);
+  allBtn.addEventListener("click", () => { activeTag = null; refreshMeetings(); });
+  tagFilterEl.append(allBtn);
+  for (const tag of [...tags].sort()) {
+    const btn = document.createElement("button");
+    btn.textContent = tag;
+    btn.classList.toggle("active", activeTag === tag);
+    btn.addEventListener("click", () => {
+      activeTag = activeTag === tag ? null : tag;
+      refreshMeetings();
+    });
+    tagFilterEl.append(btn);
+  }
+
+  const visible = activeTag ? meetings.filter((m) => (m.tags || []).includes(activeTag)) : meetings;
   meetingRowsEl.textContent = "";
-  for (const m of meetings) {
+  for (const m of visible) {
     const row = meetingRowTpl.content.cloneNode(true);
-    row.querySelector(".meeting-name").textContent = m.filename;
+    row.querySelector(".meeting-name").textContent = m.name || m.filename;
+    row.querySelector(".meeting-tags").textContent = (m.tags || []).join(", ");
     row.querySelector(".meeting-size").textContent = formatBytes(m.size_bytes);
     row.querySelector(".meeting-date").textContent = (m.created_at || "").replace("T", " ").slice(0, 16);
+    row.querySelector(".meeting-row").addEventListener("click", () => openMeeting(m.id));
     const actions = row.querySelector(".meeting-actions");
-
-    const transcribeBtn = document.createElement("button");
-    transcribeBtn.textContent = "Transcribe";
-    transcribeBtn.addEventListener("click", () => transcribeMeeting(m.id, transcribeBtn));
-    actions.append(transcribeBtn);
-
-    const playBtn = document.createElement("button");
-    playBtn.textContent = "Play";
-    playBtn.addEventListener("click", () => {
-      const audio = new Audio("/api/meetings/" + encodeURIComponent(m.id) + "/audio");
-      audio.play();
-    });
-    actions.append(playBtn);
-
     const delBtn = document.createElement("button");
     delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", () => deleteMeeting(m.id));
+    delBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      deleteMeeting(m.id);
+    });
     actions.append(delBtn);
     meetingRowsEl.append(row);
   }
 }
 
-async function transcribeMeeting(meetingId, btn) {
-  setError("");
-  hideResult();
-  btn.disabled = true;
-  setStatus("Transcribing " + meetingId + "…");
-  const form = new FormData();
-  form.append("language", languageSelect.value);
-  form.append("model", modelSelect.value);
-  if (gpuCheckbox.checked) form.append("use_gpu", "true");
+async function openMeeting(meetingId) {
   try {
-    const resp = await fetch("/api/meetings/" + encodeURIComponent(meetingId) + "/transcribe", {
+    const resp = await fetch("/api/meetings/" + encodeURIComponent(meetingId));
+    const body = await resp.json();
+    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    currentMeeting = body;
+  } catch (err) {
+    setError("Could not open meeting: " + err.message);
+    return;
+  }
+  meetingListEl.hidden = true;
+  detailEl.hidden = false;
+  detailNameInput.value = currentMeeting.name || "";
+  detailTagsInput.value = (currentMeeting.tags || []).join(", ");
+  if (currentMeeting.language) detailLanguageSelect.value = currentMeeting.language;
+  detailStatusEl.textContent = "";
+  lastResult = currentMeeting.transcript || null;
+  renderTranscript(detailTranscriptEl, currentMeeting.transcript);
+  updateExportButtons();
+  window.scrollTo(0, 0);
+}
+
+async function saveMeetingDetails() {
+  if (!currentMeeting) return;
+  setError("");
+  const payload = {
+    name: detailNameInput.value,
+    tags: parseTags(detailTagsInput.value),
+    language: detailLanguageSelect.value || null,
+  };
+  try {
+    const resp = await fetch("/api/meetings/" + encodeURIComponent(currentMeeting.id), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    currentMeeting = { ...currentMeeting, ...body };
+    detailStatusEl.textContent = "Details saved.";
+  } catch (err) {
+    setError("Saving details failed: " + err.message);
+  }
+}
+
+async function transcribeMeeting() {
+  if (!currentMeeting) return;
+  setError("");
+  detailTranscribeBtn.disabled = true;
+  detailStatusEl.textContent = "Transcribing…";
+  const form = new FormData();
+  form.append("language", detailLanguageSelect.value);
+  form.append("model", detailModelSelect.value);
+  if (detailGpuCheckbox.checked) form.append("use_gpu", "true");
+  try {
+    const resp = await fetch("/api/meetings/" + encodeURIComponent(currentMeeting.id) + "/transcribe", {
       method: "POST",
       body: form,
     });
     const body = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
-    showResult(body);
-    setStatus("Done.");
+    lastResult = body;
+    currentMeeting.transcript = body;
+    renderTranscript(detailTranscriptEl, body);
+    updateExportButtons();
+    detailStatusEl.textContent = "Done.";
   } catch (err) {
-    setStatus("");
+    detailStatusEl.textContent = "";
     setError("Transcription failed: " + err.message);
   } finally {
-    btn.disabled = false;
+    detailTranscribeBtn.disabled = false;
   }
 }
 
@@ -433,6 +536,9 @@ startBtn.addEventListener("click", startRecording);
 stopBtn.addEventListener("click", stopRecording);
 sourceRadios.forEach((r) => r.addEventListener("change", updateSourceUI));
 saveFileBtn.addEventListener("click", saveImportedFile);
+detailBackBtn.addEventListener("click", () => { showMeetingList(); refreshMeetings(); });
+detailSaveBtn.addEventListener("click", saveMeetingDetails);
+detailTranscribeBtn.addEventListener("click", transcribeMeeting);
 document.getElementById("copy-text").addEventListener("click", () => exportResult("copy"));
 document.getElementById("download-txt").addEventListener("click", () => exportResult("txt"));
 document.getElementById("download-srt").addEventListener("click", () => exportResult("srt"));

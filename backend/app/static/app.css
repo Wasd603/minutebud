@@ -23,3 +23,13 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 #record-hint { font-size: 0.9em; color: #888; }
 #meeting-table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
 #meeting-table th, #meeting-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid #8884; }
+.transcript { white-space: pre-wrap; min-height: 1.5em; }
+.transcript.placeholder { color: #888; }
+.placeholder { color: #888; font-style: italic; }
+#tag-filter { margin-bottom: 1rem; }
+#tag-filter button.active { font-weight: 700; border-width: 2px; }
+.meeting-row { cursor: pointer; }
+.meeting-row:hover { background: #8881; }
+#meeting-detail input[type="text"], #record input[type="text"] { padding: 0.25rem 0.5rem; border-radius: 6px; border: 1px solid #888; font: inherit; }
+#detail-back { margin-bottom: 1rem; }
+#detail-status { min-height: 1.4em; font-weight: 600; }

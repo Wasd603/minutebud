@@ -31,11 +31,13 @@ and no npm dependencies.
 
 - **Record**: microphone (`getUserMedia`), device / tab audio
   (`getDisplayMedia` screen-share audio), or an imported audio file. A live
-  timer shows the recording length; on stop the recording is saved to the
-  server-side cache and no transcription runs automatically.
-- **Meetings**: saved recordings, with Transcribe (on demand, only when the
-  button is pressed), Play and Delete actions and copy / `.txt` / `.srt`
-  export of results.
+  timer shows the recording length; an optional name and tags can be set
+  before recording. On stop the recording is saved to the server-side cache
+  and no transcription runs automatically.
+- **Meetings**: saved recordings, filterable by tag. Clicking a meeting
+  opens its detail view: rename, set language and tags, transcribe on
+  demand, view the persisted transcript with copy / `.txt` / `.srt`
+  export, and a placeholder for AI meeting notes.
 - **Models**: install, cancel, and delete whisper models in-app, with live
   download progress.
 
@@ -73,11 +75,16 @@ transcribed on demand at any time:
 
 | Endpoint | Description |
 | --- | --- |
-| `POST /api/meetings` | Save an uploaded recording to the cache |
-| `GET /api/meetings` | List cached recordings |
+| `POST /api/meetings` | Save an uploaded recording to the cache (optional name / language / tags) |
+| `GET /api/meetings` | List cached recordings with metadata |
+| `GET /api/meetings/{id}` | Meeting detail incl. persisted transcript |
+| `PATCH /api/meetings/{id}` | Rename, set language and tags |
 | `GET /api/meetings/{id}/audio` | Download / stream a recording |
-| `POST /api/meetings/{id}/transcribe` | Transcribe on demand (also saves a `.txt` next to it) |
-| `DELETE /api/meetings/{id}` | Delete a recording and its transcript |
+| `POST /api/meetings/{id}/transcribe` | Transcribe on demand (saves `.txt` and `.transcript.json` next to it) |
+| `DELETE /api/meetings/{id}` | Delete a recording with its metadata and transcript |
+
+Metadata (display name, language, tags) is stored in a `<id>.meta.json`
+sidecar; the last transcription result in `<id>.transcript.json`.
 
 ### Configuration
 
