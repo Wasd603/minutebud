@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>minutebud — capture</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+  fieldset { border: 1px solid #8884; border-radius: 8px; margin-bottom: 1rem; }
+  label { display: block; margin: 0.5rem 0; }
+  select, button { font: inherit; }
+  button { padding: 0.4rem 1rem; border-radius: 6px; border: 1px solid #888; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #status { min-height: 1.4em; margin: 0.5rem 0; font-weight: 600; }
+  #error { color: #c0392b; white-space: pre-wrap; }
+  #result { white-space: pre-wrap; border: 1px solid #8884; border-radius: 8px; padding: 1rem; }
+  .row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>minutebud</h1>
+<fieldset>
+  <legend>Audio source</legend>
+  <label><input type="radio" name="source" value="microphone" checked /> Microphone</label>
+  <label><input type="radio" name="source" value="device" /> Device / tab audio</label>
+  <label><input type="radio" name="source" value="file" /> Import audio file</label>
+</fieldset>
+<fieldset>
+  <legend>Transcription</legend>
+  <label>Language <select id="language"></select></label>
+  <label>Model <select id="model"></select></label>
+  <label><input type="checkbox" id="use-gpu" /> Use GPU (if available)</label>
+</fieldset>
+<div class="row">
+  <label id="file-label" hidden>File <input type="file" id="file" accept=".wav,.mp3,.m4a,.flac,.ogg,.opus,.webm,.mp4" /></label>
+  <button id="start">Start recording</button>
+  <button id="transcribe-file" hidden>Transcribe file</button>
+  <button id="stop" disabled>Stop &amp; transcribe</button>
+</div>
+<p id="status"></p>
+<p id="error"></p>
+<div id="result"></div>
+<script>
+"use strict";
+
+const sourceRadios = document.querySelectorAll('input[name="source"]');
+const languageSelect = document.getElementById("language");
+const modelSelect = document.getElementById("model");
+const gpuCheckbox = document.getElementById("use-gpu");
+const startBtn = document.getElementById("start");
+const stopBtn = document.getElementById("stop");
+const fileLabel = document.getElementById("file-label");
+const fileInput = document.getElementById("file");
+const transcribeFileBtn = document.getElementById("transcribe-file");
+const statusEl = document.getElementById("status");
+const errorEl = document.getElementById("error");
+const resultEl = document.getElementById("result");
+
+let recorder = null;
+let chunks = [];
+let activeStream = null;
+
+function selectedSource() {
+  return document.querySelector('input[name="source"]:checked').value;
+}
+
+async function openStream(source) {
+  if (source === "microphone") {
+    return navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+  }
+  // Device / tab audio: screen capture is the only standard way to obtain
+  // system audio in the browser, so the user shares a screen/tab/window and
+  // we keep only the audio track.
+  const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+  if (stream.getAudioTracks().length === 0) {
+    stream.getTracks().forEach((t) => t.stop());
+    throw new Error(
+      "No audio track was shared. Select a tab or screen and enable 'Share audio'/'Share tab audio'."
+    );
+  }
+  stream.getVideoTracks().forEach((t) => t.stop());
+  return new MediaStream(stream.getAudioTracks());
+}
+
+function setStatus(text) { statusEl.textContent = text; }
+
+function setError(text) { errorEl.textContent = text || ""; }
+
+function stopStream() {
+  if (activeStream) {
+    activeStream.getTracks().forEach((t) => t.stop());
+    activeStream = null;
+  }
+}
+
+function updateSourceUI() {
+  const isFile = selectedSource() === "file";
+  fileLabel.hidden = !isFile;
+  transcribeFileBtn.hidden = !isFile;
+  startBtn.hidden = isFile;
+  stopBtn.hidden = isFile;
+}
+
+async function refreshForm() {
+  try {
+    const [langs, models] = await Promise.all([
+      fetch("/api/languages").then((r) => r.json()),
+      fetch("/api/models").then((r) => r.json()),
+    ]);
+    if (!languageSelect.options.length) {
+      for (const code of langs.languages) {
+        languageSelect.append(new Option(code, code, false, code === langs.default));
+      }
+    }
+    const installed = (models.models || []).filter((m) => m.installed);
+    const usable = installed.length ? installed : models.models || [];
+    modelSelect.textContent = "";
+    for (const m of usable) {
+      modelSelect.append(new Option(m.id, m.id));
+    }
+  } catch (err) {
+    setError("Could not load languages/models: " + err);
+  }
+}
+
+async function startRecording() {
+  setError("");
+  resultEl.textContent = "";
+  if (!window.isSecureContext) {
+    setError("Audio capture requires HTTPS or localhost.");
+    return;
+  }
+  try {
+    activeStream = await openStream(selectedSource());
+  } catch (err) {
+    setError(String(err.message || err));
+    return;
+  }
+  const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+    ? "audio/webm;codecs=opus"
+    : "audio/webm";
+  chunks = [];
+  recorder = new MediaRecorder(activeStream, { mimeType });
+  recorder.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+  recorder.onstop = transcribe;
+  recorder.start(1000);
+  startBtn.disabled = true;
+  stopBtn.disabled = false;
+  sourceRadios.forEach((r) => (r.disabled = true));
+  setStatus("Recording from " + (selectedSource() === "microphone" ? "microphone" : "device audio") + "…");
+}
+
+function stopRecording() {
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+  stopBtn.disabled = true;
+}
+
+async function transcribe() {
+  stopStream();
+  startBtn.disabled = false;
+  sourceRadios.forEach((r) => (r.disabled = false));
+  if (!chunks.length) {
+    setStatus("");
+    return;
+  }
+  setStatus("Transcribing…");
+  const form = new FormData();
+  const ext = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? ".webm" : ".webm";
+  form.append("file", new Blob(chunks, { type: "audio/webm" }), "recording" + ext);
+  form.append("language", languageSelect.value);
+  form.append("model", modelSelect.value);
+  if (gpuCheckbox.checked) form.append("use_gpu", "true");
+  try {
+    const resp = await fetch("/api/transcribe", { method: "POST", body: form });
+    const body = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(body.detail || ("HTTP " + resp.status));
+    }
+    resultEl.textContent = body.text || JSON.stringify(body, null, 2);
+    setStatus("Done.");
+  } catch (err) {
+    setStatus("");
+    setError("Transcription failed: " + err.message);
+  }
+}
+
+async function transcribeFile() {
+  const file = fileInput.files[0];
+  if (!file) {
+    setError("Select an audio file to transcribe.");
+    return;
+  }
+  setError("");
+  resultEl.textContent = "";
+  setStatus("Transcribing " + file.name + "…");
+  const form = new FormData();
+  form.append("file", file, file.name);
+  form.append("language", languageSelect.value);
+  form.append("model", modelSelect.value);
+  if (gpuCheckbox.checked) form.append("use_gpu", "true");
+  try {
+    const resp = await fetch("/api/transcribe", { method: "POST", body: form });
+    const body = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(body.detail || ("HTTP " + resp.status));
+    }
+    resultEl.textContent = body.text || JSON.stringify(body, null, 2);
+    setStatus("Done.");
+  } catch (err) {
+    setStatus("");
+    setError("Transcription failed: " + err.message);
+  }
+}
+
+startBtn.addEventListener("click", startRecording);
+stopBtn.addEventListener("click", stopRecording);
+sourceRadios.forEach((r) => r.addEventListener("change", updateSourceUI));
+transcribeFileBtn.addEventListener("click", transcribeFile);
+updateSourceUI();
+refreshForm();
+</script>
+</body>
+</html>
