@@ -45,6 +45,10 @@ jobs:
         run: |
           export APP_VERSION="${RAW_VERSION#v}"
           export APPIMAGE_EXTRACT_AND_RUN=1
+          mkdir -p appimage-build/prime
+          wget -q https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 \
+            -O appimage-build/prime/runtime-x86_64
+          chmod +x appimage-build/prime/runtime-x86_64
           /opt/aib/bin/appimage-builder --recipe packaging/appimage-builder.yml --skip-test
       - name: Smoke test AppImage
         run: |
