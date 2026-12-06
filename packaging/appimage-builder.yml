@@ -21,8 +21,8 @@ AppDir:
     name: minutebud
     icon: minutebud
     version: !ENV ${APP_VERSION}
-    exec: usr/bin/minutebud
-    exec_args: "$@"
+    exec: usr/bin/bash
+    exec_args: 'usr/bin/minutebud $@'
   apt:
     arch: amd64
     sources:
