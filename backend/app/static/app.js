@@ -187,7 +187,7 @@ function updateNotesUI() {
 
 function renderNotes(notes) {
   notesEl.classList.remove("placeholder");
-  notesEl.textContent = notes.notes || "";
+  notesEl.innerHTML = renderMarkdown(notes.notes || "");
 }
 
 function startTimer() {
@@ -294,6 +294,119 @@ async function saveImportedFile() {
     setStatus("");
     setError("Saving file failed: " + err.message);
   }
+}
+
+
+function escapeHtml(text) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderInline(text) {
+  return text
+    .replace(/`([^`]+)`/g, (_, code) => "<code>" + code + "</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+
+function renderMarkdown(md) {
+  const lines = escapeHtml(md).split("\n");
+  const out = [];
+  let list = null;
+  let table = null;
+  let code = null;
+  let paragraph = [];
+
+  const flushParagraph = () => {
+    if (paragraph.length) {
+      out.push("<p>" + renderInline(paragraph.join(" ")) + "</p>");
+      paragraph = [];
+    }
+  };
+  const flushList = () => {
+    if (list) { out.push("</" + list + ">"); list = null; }
+  };
+  const flushTable = () => {
+    if (table) { out.push("</tbody></table>"); table = null; }
+  };
+  const flushAll = () => { flushParagraph(); flushList(); flushTable(); };
+
+  for (const line of lines) {
+    if (code !== null) {
+      if (line.trim() === "```") {
+        out.push(code.join("\n") + "</code></pre>");
+        code = null;
+      } else {
+        code.push(line);
+      }
+      continue;
+    }
+    if (line.trim() === "```") {
+      flushAll();
+      code = [];
+      out.push("<pre><code>");
+      continue;
+    }
+    if (code !== null) continue;
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      flushAll();
+      const level = heading[1].length;
+      out.push("<h" + level + ">" + renderInline(heading[2]) + "</h" + level + ">");
+      continue;
+    }
+    if (line.trimStart().startsWith("|") && line.trimEnd().endsWith("|")) {
+      const cells = line.trim().slice(1, -1).split("|").map((c) => c.trim());
+      if (cells.every((c) => /^:?-{2,}:?$/.test(c))) {
+        continue;
+      }
+      if (!table) {
+        flushParagraph(); flushList();
+        table = true;
+        out.push("<table><thead><tr>" + cells.map((c) => "<th>" + renderInline(c) + "</th>").join("") + "</tr></thead><tbody>");
+        continue;
+      }
+      out.push("<tr>" + cells.map((c) => "<td>" + renderInline(c) + "</td>").join("") + "</tr>");
+      continue;
+    }
+    flushTable();
+    if (line.trim() === "") {
+      flushParagraph(); flushList();
+      continue;
+    }
+    const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+    const ordered = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
+    if (bullet || ordered) {
+      flushParagraph();
+      const type = bullet ? "ul" : "ol";
+      if (list !== type) { flushList(); out.push("<" + type + ">"); list = type; }
+      out.push("<li>" + renderInline((bullet || ordered)[1] !== undefined ? (bullet ? bullet[1] : ordered[2]) : "") + "</li>");
+      continue;
+    }
+    flushList();
+    if (/^\s*(-{3,}|_{3,})\s*$/.test(line)) {
+      flushParagraph();
+      out.push("<hr />");
+      continue;
+    }
+    const quote = line.match(/^\s*&gt;\s?(.*)$/);
+    if (quote) {
+      flushParagraph();
+      out.push("<blockquote><p>" + renderInline(quote[1]) + "</p></blockquote>");
+      continue;
+    }
+    paragraph.push(line.trim());
+  }
+  if (code !== null) {
+    out.push(code.join("\n") + "</code></pre>");
+    code = null;
+  }
+  flushAll();
+  return out.join("\n");
 }
 
 function formatTime(seconds) {

@@ -397,3 +397,11 @@ def test_openrouter_error_propagates(client):
         mock_gen.side_effect = OpenRouterError("OpenRouter rejected the API key", status=401)
         resp = client.post("/api/meetings/" + saved["id"] + "/notes", json={})
     assert resp.status_code == 401
+
+
+def test_frontend_includes_markdown_renderer(client):
+    resp = client.get("/static/app.js")
+    assert resp.status_code == 200
+    assert "function renderMarkdown" in resp.text
+    assert "function escapeHtml" in resp.text
+    assert ".innerHTML = renderMarkdown" in resp.text
