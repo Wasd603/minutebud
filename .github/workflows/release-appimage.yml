@@ -25,7 +25,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             git ca-certificates wget file patchelf desktop-file-utils \
-            python3 python3-pip python3-venv python3-setuptools cmake g++ make curl
+            python3 python3-pip python3-venv python3-setuptools cmake g++ make curl fakeroot zsync
       - name: Clone repository
         run: |
           git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/${GITHUB_REPOSITORY}.git" .
