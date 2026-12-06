@@ -93,10 +93,10 @@ jobs:
           (English, Hungarian, Romanian).
           __NOTES_EOF__
           sed -i "s/__TAG__/$TAG/g" /tmp/notes.md
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.AppImage --clobber
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/*.AppImage --clobber
           else
-            gh release create "$TAG" dist/*.AppImage \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" dist/*.AppImage \
               --title "minutebud $TAG" \
               --notes-file /tmp/notes.md \
               --latest
