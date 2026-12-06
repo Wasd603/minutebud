@@ -1,111 +1,79 @@
 "use strict";
 
-const { app, BrowserWindow, shell } = require("electron");
-const http = require("http");
-const net = require("net");
+const { app, BrowserWindow, dialog, ipcMain, protocol, shell } = require("electron");
+const fs = require("fs");
 const path = require("path");
-const { spawn } = require("child_process");
+const url = require("url");
 
-const APP_URL_PATH = "/capture";
-const HEALTH_PATH = "/api/health";
-const HEALTH_TIMEOUT_MS = 30000;
+const { config } = require("./lib/config");
+const api = require("./lib/api");
 
-let backendProcess = null;
-let backendPort = null;
+const MIME = {
+  ".html": "text/html",
+  ".css": "text/css",
+  ".js": "text/javascript",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+};
+
 let mainWindow = null;
 
-function pythonCommand() {
-  if (process.env.MINUTEBUD_PYTHON) return process.env.MINUTEBUD_PYTHON;
-  return process.platform === "win32" ? "python" : "python3";
+protocol.registerSchemesAsPrivileged([
+  { scheme: "app", privileges: { standard: true, secure: true } },
+]);
+
+function staticDir() {
+  if (process.env.MINUTEBUD_STATIC_DIR) return process.env.MINUTEBUD_STATIC_DIR;
+  const packaged = path.join(process.resourcesPath || "", "backend", "app", "static");
+  if (fs.existsSync(path.join(packaged, "index.html"))) return packaged;
+  return config.staticDir;
 }
 
-function backendDir() {
-  if (process.env.MINUTEBUD_BACKEND_DIR) return process.env.MINUTEBUD_BACKEND_DIR;
-  const packaged = path.join(process.resourcesPath || "", "backend");
-  if (require("fs").existsSync(path.join(packaged, "app", "main.py"))) return packaged;
-  return path.join(__dirname, "..", "backend");
-}
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.listen(0, "127.0.0.1", () => {
-      const port = srv.address().port;
-      srv.close(() => resolve(port));
-    });
-    srv.on("error", reject);
-  });
-}
-
-function healthCheck(port) {
-  return new Promise((resolve, reject) => {
-    const req = http.get({ host: "127.0.0.1", port, path: HEALTH_PATH, timeout: 2000 }, (res) => {
-      res.resume();
-      res.statusCode === 200 ? resolve() : reject(new Error("HTTP " + res.statusCode));
-    });
-    req.on("error", reject);
-    req.on("timeout", () => { req.destroy(); reject(new Error("timeout")); });
-  });
-}
-
-async function waitForBackend(port) {
-  const deadline = Date.now() + HEALTH_TIMEOUT_MS;
-  while (Date.now() < deadline) {
+function registerAppProtocol() {
+  protocol.handle("app", (request) => {
+    const parsed = url.parse(request.url);
+    let rel = decodeURIComponent(parsed.pathname || "/index.html");
+    if (rel === "/" || rel === "/capture") rel = "/index.html";
+    const filePath = path.join(staticDir(), rel.replace(/^\/static\/?|^\/+/, ""));
+    let stat;
     try {
-      await healthCheck(port);
-      return;
-    } catch (err) {
-      await new Promise((r) => setTimeout(r, 500));
+      stat = fs.statSync(filePath);
+    } catch {
+      return new Response("not found: " + rel, { status: 404 });
     }
-  }
-  throw new Error("backend did not become healthy in time");
-}
-
-function startBackend(port) {
-  backendProcess = spawn(
-    pythonCommand(),
-    ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(port)],
-    { cwd: backendDir(), stdio: ["ignore", "pipe", "pipe"] }
-  );
-  backendProcess.stdout.on("data", (d) => process.stdout.write("[backend] " + d));
-  backendProcess.stderr.on("data", (d) => process.stderr.write("[backend] " + d));
-  backendProcess.on("exit", (code) => {
-    backendProcess = null;
-    if (code && code !== 0 && !app.isQuitting) {
-      console.error("backend exited with code " + code);
-    }
+    if (!stat.isFile()) return new Response("not found: " + rel, { status: 404 });
+    return new Response(fs.readFileSync(filePath), {
+      headers: { "Content-Type": MIME[path.extname(filePath)] || "application/octet-stream" },
+    });
   });
 }
 
-function stopBackend() {
-  if (!backendProcess) return;
-  app.isQuitting = true;
-  if (process.platform === "win32") {
-    spawn("taskkill", ["/pid", String(backendProcess.pid), "/f", "/t"]);
-  } else {
-    backendProcess.kill("SIGTERM");
-  }
-  backendProcess = null;
-}
-
-function createWindow(port) {
+function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 900,
     show: false,
     title: "minutebud",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   });
-  mainWindow.loadURL("http://127.0.0.1:" + port + APP_URL_PATH);
+  mainWindow.loadURL("app://static/index.html");
   mainWindow.once("ready-to-show", () => mainWindow.show());
   mainWindow.setMenuBarVisibility(false);
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+  mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (target.startsWith("http")) shell.openExternal(target);
     return { action: "deny" };
   });
   mainWindow.on("closed", () => { mainWindow = null; });
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
 app.on("second-instance", () => {
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -113,22 +81,17 @@ app.on("second-instance", () => {
   }
 });
 
-app.whenReady().then(async () => {
-  try {
-    backendPort = process.env.MINUTEBUD_PORT ? Number(process.env.MINUTEBUD_PORT) : await freePort();
-    startBackend(backendPort);
-    await waitForBackend(backendPort);
-    createWindow(backendPort);
-  } catch (err) {
-    console.error("minutebud failed to start: " + err.message);
-    stopBackend();
-    app.quit();
-  }
+app.whenReady().then(() => {
+  registerAppProtocol();
+  ipcMain.handle("minutebud:request", (_ev, route, payload) => api.handle(route, payload));
+  ipcMain.handle("minutebud:pickFolder", async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "Choose minutebud save location",
+      properties: ["openDirectory", "createDirectory"],
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
+  createWindow();
 });
 
-app.on("window-all-closed", () => {
-  stopBackend();
-  app.quit();
-});
-app.on("before-quit", stopBackend);
-process.on("exit", stopBackend);
+app.on("window-all-closed", () => app.quit());

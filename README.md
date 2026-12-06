@@ -6,37 +6,54 @@ Target languages: **English, Hungarian, Romanian**.
 
 ## Desktop app (Electron)
 
-A minimal Electron shell in `desktop/` turns minutebud into a desktop
-app: it starts the Python backend as a child process on a free localhost
-port, waits for `/api/health`, and opens the app in a window (no
-browser or terminal needed).
+`desktop/` is a fully self-contained desktop app — no localhost server,
+no port, no Python at runtime. The Electron main process *is* the
+backend (Node): it invokes the whisper-cli binary, downloads models
+from Hugging Face with progress, manages meetings on disk and calls
+OpenRouter, all in-process. The UI loads via a custom `app://` scheme
+and talks to the main process over IPC (`preload.js`), so nothing ever
+listens on `127.0.0.1` or any other address.
 
 ### Run from the repo
 
 ```bash
-# one-time setup
-pip install -r backend/requirements.txt
+# one-time setup: build whisper.cpp (needed for transcription)
 backend/scripts/build_whisper.sh
 cd desktop && npm install
 
 npm start
 ```
 
-### Package installers
+### Package installers (AppImage / Windows / macOS)
 
 ```bash
+backend/scripts/build_whisper.sh   # bundles whisper-cli into the package
 cd desktop && npm run dist
 ```
 
-Builds a Linux AppImage / Windows installer / macOS dmg (on the
-respective OS) with the backend bundled as app resources. Python 3.12+
-must be available on the target machine; the whisper binary and data
-(models, recordings, API key) stay outside the package under
-`backend/data/` or the paths configured with `MINUTEBUD_` variables.
+The AppImage (installable e.g. with Gear Lever) opens the GUI directly.
+Whisper models can be downloaded from the Models tab inside the app.
 
-Environment overrides: `MINUTEBUD_PYTHON` (python binary, default
-`python3`/`python`), `MINUTEBUD_BACKEND_DIR` (backend to launch),
-`MINUTEBUD_PORT` (fixed port instead of a random free one).
+The save location is user-configurable in the app: the desktop app has
+a **Settings** tab where any writable folder can be chosen (native
+folder picker or a typed path). The choice is persisted in
+`settings.json` in the OS user-data dir, applied immediately, and
+existing data (models, recordings, API key) is moved to the new
+location. Unwritable locations are rejected with a clear error. This
+matters because a packaged AppImage is read-only — the default data
+location for packaged apps is the OS user-data dir (e.g.
+`~/.local/share/minutebud` on Linux), and the Settings tab lets you
+point it anywhere else.
+
+Environment overrides (all optional): `MINUTEBUD_WHISPER_BIN`,
+`MINUTEBUD_MODELS_DIR`, `MINUTEBUD_RECORDINGS_DIR`,
+`MINUTEBUD_OPENROUTER_KEY_FILE`, `MINUTEBUD_DATA_DIR` (root for all
+data in packaged apps), `MINUTEBUD_NOTES_MODEL`,
+`MINUTEBUD_OPENROUTER_API_KEY`, plus the usual GPU/thread settings.
+
+The Python backend in `backend/` remains the server/CLI version of the
+same functionality and shares the data formats (`.meta.json`,
+`.transcript.json`, `.notes.json` sidecars).
 
 ## Backend
 

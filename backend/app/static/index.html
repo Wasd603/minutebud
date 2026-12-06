@@ -12,6 +12,7 @@
   <button class="tab active" data-tab="record">Record</button>
   <button class="tab" data-tab="meetings">Meetings</button>
   <button class="tab" data-tab="models">Models</button>
+  <button class="tab" data-tab="settings" id="settings-tab" hidden>Settings</button>
 </nav>
 
 <section id="record">
@@ -98,6 +99,20 @@
       <div id="detail-notes" class="transcript placeholder">Generate notes from the transcript with an OpenRouter model.</div>
     </fieldset>
   </div>
+</section>
+
+<section id="settings" hidden>
+  <fieldset>
+    <legend>Save location</legend>
+    <p>Where recordings, downloaded models and the API key are stored. Existing data is moved when you change it.</p>
+    <div class="row">
+      <input type="text" id="settings-data-dir" placeholder="/home/you/minutebud-data" />
+      <button id="settings-browse">Browse…</button>
+      <button id="settings-save">Apply</button>
+    </div>
+    <div id="settings-current"></div>
+    <div id="settings-status"></div>
+  </fieldset>
 </section>
 
 <section id="models" hidden>
