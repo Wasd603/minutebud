@@ -9,7 +9,8 @@
 <body>
 <h1>minutebud</h1>
 <nav id="tabs" class="row">
-  <button class="tab active" data-tab="capture">Capture</button>
+  <button class="tab active" data-tab="capture">Record</button>
+  <button class="tab" data-tab="meetings">Meetings</button>
   <button class="tab" data-tab="models">Models</button>
 </nav>
 
@@ -20,18 +21,37 @@
     <label><input type="radio" name="source" value="device" /> Device / tab audio</label>
     <label><input type="radio" name="source" value="file" /> Import audio file</label>
   </fieldset>
+  <div class="row">
+    <label id="file-label" hidden>File <input type="file" id="file" accept=".wav,.mp3,.m4a,.flac,.ogg,.opus,.webm,.mp4" /></label>
+    <button id="start">Record</button>
+    <button id="save-file" hidden>Save to meetings</button>
+    <button id="stop" disabled>Stop &amp; save</button>
+    <output id="timer">00:00</output>
+  </div>
+  <p id="record-hint">Recordings are cached on the server and appear under Meetings, where transcription is started on demand.</p>
+</section>
+
+<section id="meetings" hidden>
   <fieldset>
     <legend>Transcription</legend>
     <label>Language <select id="language"></select></label>
     <label>Model <select id="model"></select></label>
     <label><input type="checkbox" id="use-gpu" /> Use GPU (if available)</label>
   </fieldset>
-  <div class="row">
-    <label id="file-label" hidden>File <input type="file" id="file" accept=".wav,.mp3,.m4a,.flac,.ogg,.opus,.webm,.mp4" /></label>
-    <button id="start">Start recording</button>
-    <button id="transcribe-file" hidden>Transcribe file</button>
-    <button id="stop" disabled>Stop &amp; transcribe</button>
-  </div>
+  <table id="meeting-table">
+    <thead>
+      <tr><th>Meeting</th><th>Size</th><th>Recorded</th><th></th></tr>
+    </thead>
+    <tbody id="meeting-rows"></tbody>
+  </table>
+  <template id="meeting-row-tpl">
+    <tr>
+      <td class="meeting-name"></td>
+      <td class="meeting-size"></td>
+      <td class="meeting-date"></td>
+      <td class="meeting-actions row"></td>
+    </tr>
+  </template>
 </section>
 
 <section id="models" hidden>

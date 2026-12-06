@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     whisper_backend: str = "cpu"
     whisper_bin: Path | None = None
     models_dir: Path = BACKEND_ROOT / "data" / "models"
+    recordings_dir: Path = BACKEND_ROOT / "data" / "recordings"
     hf_repo_id: str = "ggerganov/whisper.cpp"
     supported_languages: tuple[str, ...] = ("en", "hu", "ro")
     default_language: str = "en"

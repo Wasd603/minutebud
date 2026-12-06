@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings, get_settings
 from .model_manager import ModelManager
+from .routers import meetings as meetings_router
 from .routers import models as models_router
 from .routers import transcribe as transcribe_router
 
@@ -23,6 +24,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(models_router.router)
     app.include_router(transcribe_router.router)
+    app.include_router(meetings_router.router)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.get("/")

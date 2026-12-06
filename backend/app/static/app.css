@@ -19,3 +19,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 #model-table th, #model-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid #8884; }
 .model-status.done { color: #2e7d32; }
 .model-status.failed { color: #c0392b; }
+#timer { font-variant-numeric: tabular-nums; font-weight: 700; }
+#record-hint { font-size: 0.9em; color: #888; }
+#meeting-table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+#meeting-table th, #meeting-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid #8884; }

@@ -155,3 +155,79 @@ def test_frontend_handles_model_downloads(client):
     resp = client.get("/static/app.js")
     assert "downloads" in resp.text
     assert "cancel" in resp.text
+
+
+def _save_meeting(client, name="meeting.webm"):
+    resp = client.post("/api/meetings", files={"file": (name, b"RIFF-data", "audio/webm")})
+    assert resp.status_code == 201
+    return resp.json()
+
+
+def test_save_and_list_meetings(client):
+    saved = _save_meeting(client, "meeting.webm")
+    assert saved["filename"].endswith("-meeting.webm")
+    resp = client.get("/api/meetings")
+    assert resp.status_code == 200
+    assert [m["id"] for m in resp.json()["meetings"]] == [saved["id"]]
+    assert resp.json()["meetings"][0]["size_bytes"] > 0
+
+
+def test_save_meeting_rejects_bad_type(client):
+    resp = client.post("/api/meetings", files={"file": ("notes.txt", b"x", "text/plain")})
+    assert resp.status_code == 400
+
+
+def test_meeting_audio_served(client):
+    saved = _save_meeting(client)
+    resp = client.get("/api/meetings/" + saved["id"] + "/audio")
+    assert resp.status_code == 200
+    assert resp.content == b"RIFF-data"
+
+
+def test_meeting_audio_rejects_traversal(client):
+    resp = client.get("/api/meetings/..%2F..%2Fetc%2Fpasswd/audio")
+    assert resp.status_code == 404
+
+
+def test_transcribe_meeting_on_demand(client, settings):
+    saved = _save_meeting(client)
+    _install_fake_model(client)
+    with patch("app.whisper.run_transcription", side_effect=_fake_run) as mock_run, patch(
+        "app.whisper.binary_available", return_value=True
+    ):
+        resp = client.post(
+            "/api/meetings/" + saved["id"] + "/transcribe",
+            data={"language": "ro", "model": "base"},
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["id"] == saved["id"]
+    assert body["language"] == "ro"
+    assert "Hello world" in body["text"]
+    assert mock_run.called
+    assert (settings.recordings_dir / saved["id"]).with_suffix(".txt").is_file()
+
+
+def test_transcribe_meeting_unknown_id_404(client):
+    resp = client.post(
+        "/api/meetings/nope.webm/transcribe",
+        data={"language": "en", "model": "base"},
+    )
+    assert resp.status_code == 404
+
+
+def test_delete_meeting(client, settings):
+    saved = _save_meeting(client)
+    resp = client.delete("/api/meetings/" + saved["id"])
+    assert resp.status_code == 200
+    assert (settings.recordings_dir / saved["id"]).exists() is False
+    resp = client.get("/api/meetings")
+    assert resp.json()["meetings"] == []
+
+
+def test_capture_page_has_record_button_and_timer(client):
+    resp = client.get("/capture")
+    assert resp.status_code == 200
+    assert 'id="start"' in resp.text
+    assert 'id="timer"' in resp.text
+    assert "Meetings" in resp.text

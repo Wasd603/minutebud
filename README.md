@@ -29,13 +29,15 @@ A deliberately lightweight web UI is served by the backend at `/capture` —
 plain HTML/CSS/JS in `backend/app/static/` with no framework, no build step,
 and no npm dependencies.
 
-- **Capture**: microphone (`getUserMedia`), device / tab audio
-  (`getDisplayMedia` screen-share audio), or an imported audio file, sent
-  straight to `/api/transcribe`.
+- **Record**: microphone (`getUserMedia`), device / tab audio
+  (`getDisplayMedia` screen-share audio), or an imported audio file. A live
+  timer shows the recording length; on stop the recording is saved to the
+  server-side cache and no transcription runs automatically.
+- **Meetings**: saved recordings, with Transcribe (on demand, only when the
+  button is pressed), Play and Delete actions and copy / `.txt` / `.srt`
+  export of results.
 - **Models**: install, cancel, and delete whisper models in-app, with live
   download progress.
-- **Results**: full text plus timestamped segments, with copy and `.txt` /
-  `.srt` export.
 
 ### Model management (in-app)
 
@@ -63,10 +65,25 @@ curl -X POST http://127.0.0.1:8000/api/transcribe \
   -F use_gpu=true
 ```
 
+### Meetings (recording cache)
+
+Recordings are cached in a configurable directory
+(`MINUTEBUD_RECORDINGS_DIR`, default `backend/data/recordings`) and can be
+transcribed on demand at any time:
+
+| Endpoint | Description |
+| --- | --- |
+| `POST /api/meetings` | Save an uploaded recording to the cache |
+| `GET /api/meetings` | List cached recordings |
+| `GET /api/meetings/{id}/audio` | Download / stream a recording |
+| `POST /api/meetings/{id}/transcribe` | Transcribe on demand (also saves a `.txt` next to it) |
+| `DELETE /api/meetings/{id}` | Delete a recording and its transcript |
+
 ### Configuration
 
 All settings use the `MINUTEBUD_` env prefix, e.g. `MINUTEBUD_WHISPER_BACKEND=cuda`,
-`MINUTEBUD_MODELS_DIR=/data/models`, `MINUTEBUD_USE_GPU=false`,
+`MINUTEBUD_MODELS_DIR=/data/models`,
+`MINUTEBUD_RECORDINGS_DIR=/data/recordings`, `MINUTEBUD_USE_GPU=false`,
 `MINUTEBUD_WHISPER_BIN=/opt/whisper.cpp/build/bin/whisper-cli`.
 
 ### Tests
