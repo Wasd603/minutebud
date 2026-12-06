@@ -47,7 +47,7 @@ AppDir:
       MINUTEBUD_MODELS_DIR: '${XDG_DATA_HOME:-$HOME/.local/share}/minutebud/models'
 
 AppImage:
-  arch: amd64
+  arch: x86_64
   file_name: 'minutebud-v${APP_VERSION}_x86_64.AppImage'
   update-information: 'gh-releases-z|Wasd603|minutebud|latest|minutebud-*.AppImage'
   sign-key: None
