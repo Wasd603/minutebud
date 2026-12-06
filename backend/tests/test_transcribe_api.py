@@ -135,3 +135,23 @@ def test_capture_page_includes_file_import(client):
     assert resp.status_code == 200
     assert 'value="file"' in resp.text
     assert 'type="file" id="file"' in resp.text
+
+
+def test_capture_page_links_static_assets(client):
+    resp = client.get("/capture")
+    assert resp.status_code == 200
+    assert 'href="/static/app.css"' in resp.text
+    assert 'src="/static/app.js"' in resp.text
+
+
+def test_static_assets_served(client):
+    for name, ctype in (("app.css", "text/css"), ("app.js", "javascript")):
+        resp = client.get("/static/" + name)
+        assert resp.status_code == 200
+        assert ctype in resp.headers["content-type"]
+
+
+def test_frontend_handles_model_downloads(client):
+    resp = client.get("/static/app.js")
+    assert "downloads" in resp.text
+    assert "cancel" in resp.text

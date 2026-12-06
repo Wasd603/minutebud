@@ -21,11 +21,21 @@ backend/scripts/build_whisper.sh
 uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-Interactive API docs are available at `/docs`, and a built-in capture page
-at `/capture` records audio in the browser with a selectable source
-(**microphone** via `getUserMedia`, **device / tab audio** via
-`getDisplayMedia` screen-share audio, or an **imported audio file**) and sends
-it straight to `/api/transcribe`.
+Interactive API docs are available at `/docs`.
+
+## Frontend
+
+A deliberately lightweight web UI is served by the backend at `/capture` —
+plain HTML/CSS/JS in `backend/app/static/` with no framework, no build step,
+and no npm dependencies.
+
+- **Capture**: microphone (`getUserMedia`), device / tab audio
+  (`getDisplayMedia` screen-share audio), or an imported audio file, sent
+  straight to `/api/transcribe`.
+- **Models**: install, cancel, and delete whisper models in-app, with live
+  download progress.
+- **Results**: full text plus timestamped segments, with copy and `.txt` /
+  `.srt` export.
 
 ### Model management (in-app)
 

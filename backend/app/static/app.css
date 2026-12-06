@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; }
+body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+fieldset { border: 1px solid #8884; border-radius: 8px; margin-bottom: 1rem; }
+label { display: block; margin: 0.5rem 0; }
+select, button, table { font: inherit; }
+button { padding: 0.4rem 1rem; border-radius: 6px; border: 1px solid #888; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.tab { margin-bottom: 1rem; }
+.tab.active { font-weight: 700; border-width: 2px; }
+#status { min-height: 1.4em; margin: 0.5rem 0; font-weight: 600; }
+#error { color: #c0392b; white-space: pre-wrap; }
+#result { white-space: pre-wrap; border: 1px solid #8884; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
+#result-text { margin: 0.5rem 0 1rem; }
+#result-segments { border-top: 1px solid #8884; padding-top: 0.5rem; font-size: 0.9em; }
+.segment { display: flex; gap: 0.75rem; margin: 0.25rem 0; }
+.segment time { color: #888; flex: none; }
+.row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+#model-table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+#model-table th, #model-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid #8884; }
+.model-status.done { color: #2e7d32; }
+.model-status.failed { color: #c0392b; }
