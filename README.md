@@ -21,11 +21,25 @@ backend/scripts/build_whisper.sh
 uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-Interactive API docs are available at `/docs`, and a built-in capture page
-at `/capture` records audio in the browser with a selectable source
-(**microphone** via `getUserMedia`, **device / tab audio** via
-`getDisplayMedia` screen-share audio, or an **imported audio file**) and sends
-it straight to `/api/transcribe`.
+Interactive API docs are available at `/docs`.
+
+## Frontend
+
+A deliberately lightweight web UI is served by the backend at `/capture` —
+plain HTML/CSS/JS in `backend/app/static/` with no framework, no build step,
+and no npm dependencies.
+
+- **Record**: microphone (`getUserMedia`), device / tab audio
+  (`getDisplayMedia` screen-share audio), or an imported audio file. A live
+  timer shows the recording length; an optional name and tags can be set
+  before recording. On stop the recording is saved to the server-side cache
+  and no transcription runs automatically.
+- **Meetings**: saved recordings, filterable by tag. Clicking a meeting
+  opens its detail view: rename, set language and tags, transcribe on
+  demand, view the persisted transcript with copy / `.txt` / `.srt`
+  export, and a placeholder for AI meeting notes.
+- **Models**: install, cancel, and delete whisper models in-app, with live
+  download progress.
 
 ### Model management (in-app)
 
@@ -53,10 +67,54 @@ curl -X POST http://127.0.0.1:8000/api/transcribe \
   -F use_gpu=true
 ```
 
+### Meetings (recording cache)
+
+Recordings are cached in a configurable directory
+(`MINUTEBUD_RECORDINGS_DIR`, default `backend/data/recordings`) and can be
+transcribed on demand at any time:
+
+| Endpoint | Description |
+| --- | --- |
+| `POST /api/meetings` | Save an uploaded recording to the cache (optional name / language / tags) |
+| `GET /api/meetings` | List cached recordings with metadata |
+| `GET /api/meetings/{id}` | Meeting detail incl. persisted transcript |
+| `PATCH /api/meetings/{id}` | Rename, set language and tags |
+| `GET /api/meetings/{id}/audio` | Download / stream a recording |
+| `POST /api/meetings/{id}/transcribe` | Transcribe on demand (saves `.txt` and `.transcript.json` next to it) |
+| `DELETE /api/meetings/{id}` | Delete a recording with its metadata and transcript |
+
+Metadata (display name, language, tags) is stored in a `<id>.meta.json`
+sidecar; the last transcription result in `<id>.transcript.json` and the
+AI meeting notes in `<id>.notes.json`.
+
+### AI meeting notes (OpenRouter)
+
+Notes are generated from the meeting transcript through
+[OpenRouter](https://openrouter.ai). The API key is read from the
+`MINUTEBUD_OPENROUTER_API_KEY` environment variable; if unset, a key can
+be saved once from the meeting detail view (`PUT /api/notes/config/api-key`)
+and is stored locally in `backend/data/.openrouter_key` with `0600`
+permissions (the directory is gitignored). The key is never returned by
+any endpoint — only whether one is configured.
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/notes/config` | Whether an API key is configured and the default model |
+| `PUT /api/notes/config/api-key` | Store an API key locally |
+| `DELETE /api/notes/config/api-key` | Remove the locally stored key |
+| `GET /api/notes/models` | Available OpenRouter models |
+| `POST /api/meetings/{id}/notes` | Generate notes (saves `<id>.notes.json` next to the recording) |
+
+Model selection happens in the meeting detail view (dropdown from the
+OpenRouter catalog, or a custom model id); the default is configurable
+via `MINUTEBUD_NOTES_MODEL` (default `openai/gpt-4o-mini`). Notes are
+written in the transcript's language.
+
 ### Configuration
 
 All settings use the `MINUTEBUD_` env prefix, e.g. `MINUTEBUD_WHISPER_BACKEND=cuda`,
-`MINUTEBUD_MODELS_DIR=/data/models`, `MINUTEBUD_USE_GPU=false`,
+`MINUTEBUD_MODELS_DIR=/data/models`,
+`MINUTEBUD_RECORDINGS_DIR=/data/recordings`, `MINUTEBUD_USE_GPU=false`,
 `MINUTEBUD_WHISPER_BIN=/opt/whisper.cpp/build/bin/whisper-cli`.
 
 ### Tests

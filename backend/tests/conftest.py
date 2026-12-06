@@ -14,6 +14,8 @@ from app.main import create_app  # noqa: E402
 def settings(tmp_path):
     return Settings(
         models_dir=tmp_path / "models",
+        recordings_dir=tmp_path / "recordings",
+        openrouter_key_file=tmp_path / ".openrouter_key",
         whisper_bin=tmp_path / "fake-whisper-cli",
         use_gpu=False,
     )
