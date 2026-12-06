@@ -16,9 +16,6 @@ jobs:
       - name: Clone repository
         run: |
           git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
-      - name: Build whisper-cli
-        run: |
-          desktop/scripts/build_whisper.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -27,6 +24,9 @@ jobs:
           cd desktop
           npm ci
           npm test
+      - name: Build whisper-cli
+        run: |
+          desktop/scripts/build_whisper.sh
       - name: Build AppImage
         run: |
           cd desktop
