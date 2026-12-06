@@ -6,7 +6,7 @@ script:
   - cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
   - cmake --build /tmp/whisper.cpp/build --target whisper-cli -j "$(nproc)"
   - cp /tmp/whisper.cpp/build/bin/whisper-cli AppDir/usr/bin/whisper-cli
-  - python3 -m pip install --no-cache-dir --ignore-installed --target=AppDir/usr/lib/minutebud/site-packages -r backend/requirements.txt
+  - python3 -m pip install --no-cache-dir --ignore-installed --break-system-packages --target=AppDir/usr/lib/minutebud/site-packages -r backend/requirements.txt
   - cp -r backend/app AppDir/usr/lib/minutebud/app
   - find AppDir/usr/lib/minutebud/app -name __pycache__ -type d -exec rm -rf {} +
   - cp packaging/appimage/minutebud-launcher.sh AppDir/usr/bin/minutebud

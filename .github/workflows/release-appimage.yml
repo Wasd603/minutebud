@@ -25,7 +25,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             git ca-certificates wget file patchelf desktop-file-utils \
-            python3 python3-pip python3-setuptools cmake g++ make curl
+            python3 python3-pip python3-venv python3-setuptools cmake g++ make curl
       - name: Clone repository
         run: |
           git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/${GITHUB_REPOSITORY}.git" .
@@ -36,15 +36,16 @@ jobs:
           chmod +x /usr/local/bin/appimagetool
       - name: Install appimage-builder
         run: |
-          python3 -m pip install --no-cache-dir --upgrade pip
-          python3 -m pip install --no-cache-dir appimage-builder
+          python3 -m venv /opt/aib
+          /opt/aib/bin/pip install --no-cache-dir --upgrade pip
+          /opt/aib/bin/pip install --no-cache-dir appimage-builder
       - name: Build AppImage
         env:
           RAW_VERSION: ${{ inputs.version || github.ref_name }}
         run: |
           export APP_VERSION="${RAW_VERSION#v}"
           export APPIMAGE_EXTRACT_AND_RUN=1
-          appimage-builder --recipe packaging/appimage-builder.yml --skip-test
+          /opt/aib/bin/appimage-builder --recipe packaging/appimage-builder.yml --skip-test
       - name: Smoke test AppImage
         run: |
           chmod +x minutebud-*.AppImage
