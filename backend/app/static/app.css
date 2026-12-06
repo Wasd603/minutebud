@@ -33,3 +33,6 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 #meeting-detail input[type="text"], #record input[type="text"] { padding: 0.25rem 0.5rem; border-radius: 6px; border: 1px solid #888; font: inherit; }
 #detail-back { margin-bottom: 1rem; }
 #detail-status { min-height: 1.4em; font-weight: 600; }
+#notes-key-row input[type="password"] { padding: 0.25rem 0.5rem; border-radius: 6px; border: 1px solid #888; font: inherit; }
+#detail-notes-model-custom { padding: 0.25rem 0.5rem; border-radius: 6px; border: 1px solid #888; font: inherit; }
+#detail-notes-status { min-height: 1.4em; font-weight: 600; }

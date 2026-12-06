@@ -29,6 +29,16 @@ const detailTranscriptEl = document.getElementById("detail-transcript");
 const copyBtn = document.getElementById("copy-text");
 const downloadTxtBtn = document.getElementById("download-txt");
 const downloadSrtBtn = document.getElementById("download-srt");
+const notesKeyRow = document.getElementById("notes-key-row");
+const notesKeyInput = document.getElementById("notes-key");
+const notesKeySaveBtn = document.getElementById("notes-key-save");
+const notesModelSelect = document.getElementById("detail-notes-model");
+const notesCustomCheckbox = document.getElementById("detail-notes-custom");
+const notesCustomInput = document.getElementById("detail-notes-model-custom");
+const notesGenerateBtn = document.getElementById("detail-notes-generate");
+const notesCopyBtn = document.getElementById("detail-notes-copy");
+const notesStatusEl = document.getElementById("detail-notes-status");
+const notesEl = document.getElementById("detail-notes");
 const modelRowsEl = document.getElementById("model-rows");
 const modelRowTpl = document.getElementById("model-row-tpl");
 
@@ -41,6 +51,8 @@ let modelPollTimer = null;
 let activeTag = null;
 let currentMeeting = null;
 let meetingsCache = [];
+let lastNotes = null;
+let notesKeySet = null;
 
 function $(sel) { return document.querySelector(sel); }
 function selectedSource() {
@@ -104,10 +116,12 @@ function parseTags(text) {
 
 async function refreshForm() {
   try {
-    const [langs, models] = await Promise.all([
+    const [langs, models, notesCfg] = await Promise.all([
       fetch("/api/languages").then((r) => r.json()),
       fetch("/api/models").then((r) => r.json()),
+      fetch("/api/notes/config").then((r) => r.json()),
     ]);
+    notesKeySet = notesCfg.api_key_set;
     if (!detailLanguageSelect.options.length) {
       for (const code of langs.languages) {
         detailLanguageSelect.append(new Option(code, code, false, code === langs.default));
@@ -122,6 +136,58 @@ async function refreshForm() {
   } catch (err) {
     setError("Could not load languages/models: " + err);
   }
+  refreshNotesModels();
+}
+
+async function refreshNotesModels() {
+  try {
+    const body = await fetch("/api/notes/models").then((r) => r.json());
+    notesModelSelect.textContent = "";
+    for (const m of body.models || []) {
+      notesModelSelect.append(new Option(m.name + " (" + m.id + ")", m.id, false, m.id === body.default));
+    }
+  } catch (err) { /* model list unavailable; custom id still works */ }
+}
+
+function selectedNotesModel() {
+  return notesCustomCheckbox.checked ? notesCustomInput.value.trim() : notesModelSelect.value;
+}
+
+async function saveNotesKey() {
+  const key = notesKeyInput.value.trim();
+  if (!key) {
+    setError("Enter an OpenRouter API key.");
+    return;
+  }
+  setError("");
+  try {
+    const resp = await fetch("/api/notes/config/api-key", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: key }),
+    });
+    const body = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    notesKeySet = true;
+    notesKeyInput.value = "";
+    updateNotesUI();
+    notesStatusEl.textContent = "API key saved.";
+  } catch (err) {
+    setError("Saving API key failed: " + err.message);
+  }
+}
+
+function updateNotesUI() {
+  notesKeyRow.hidden = notesKeySet !== false;
+  notesCustomInput.hidden = !notesCustomCheckbox.checked;
+  notesGenerateBtn.disabled = !lastResult || notesKeySet === false;
+  notesCopyBtn.disabled = !lastNotes;
+  notesGenerateBtn.textContent = lastNotes ? "Regenerate notes" : "Generate notes";
+}
+
+function renderNotes(notes) {
+  notesEl.classList.remove("placeholder");
+  notesEl.textContent = notes.notes || "";
 }
 
 function startTimer() {
@@ -382,6 +448,17 @@ async function openMeeting(meetingId) {
   lastResult = currentMeeting.transcript || null;
   renderTranscript(detailTranscriptEl, currentMeeting.transcript);
   updateExportButtons();
+  notesKeySet = currentMeeting.notes_configured;
+  lastNotes = currentMeeting.notes || null;
+  if (currentMeeting.notes) {
+    renderNotes(currentMeeting.notes);
+    if (currentMeeting.notes.model) notesCustomInput.value = currentMeeting.notes.model;
+  } else {
+    notesEl.classList.add("placeholder");
+    notesEl.textContent = "Generate notes from the transcript with an OpenRouter model.";
+  }
+  notesStatusEl.textContent = "";
+  updateNotesUI();
   window.scrollTo(0, 0);
 }
 
@@ -428,12 +505,45 @@ async function transcribeMeeting() {
     currentMeeting.transcript = body;
     renderTranscript(detailTranscriptEl, body);
     updateExportButtons();
+    updateNotesUI();
     detailStatusEl.textContent = "Done.";
   } catch (err) {
     detailStatusEl.textContent = "";
     setError("Transcription failed: " + err.message);
   } finally {
     detailTranscribeBtn.disabled = false;
+  }
+}
+
+
+async function generateNotes() {
+  if (!currentMeeting) return;
+  setError("");
+  const model = selectedNotesModel();
+  if (!model) {
+    setError("Select or enter a model.");
+    return;
+  }
+  notesGenerateBtn.disabled = true;
+  notesStatusEl.textContent = "Generating notes…";
+  try {
+    const resp = await fetch("/api/meetings/" + encodeURIComponent(currentMeeting.id) + "/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model }),
+    });
+    const body = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    lastNotes = body;
+    currentMeeting.notes = body;
+    renderNotes(body);
+    notesStatusEl.textContent = "Done (model: " + body.model + ").";
+  } catch (err) {
+    notesStatusEl.textContent = "";
+    setError("Notes generation failed: " + err.message);
+  } finally {
+    notesGenerateBtn.disabled = false;
+    updateNotesUI();
   }
 }
 
@@ -539,6 +649,12 @@ saveFileBtn.addEventListener("click", saveImportedFile);
 detailBackBtn.addEventListener("click", () => { showMeetingList(); refreshMeetings(); });
 detailSaveBtn.addEventListener("click", saveMeetingDetails);
 detailTranscribeBtn.addEventListener("click", transcribeMeeting);
+notesKeySaveBtn.addEventListener("click", saveNotesKey);
+notesCustomCheckbox.addEventListener("change", updateNotesUI);
+notesGenerateBtn.addEventListener("click", generateNotes);
+notesCopyBtn.addEventListener("click", () => {
+  if (lastNotes) navigator.clipboard.writeText(lastNotes.notes || "");
+});
 document.getElementById("copy-text").addEventListener("click", () => exportResult("copy"));
 document.getElementById("download-txt").addEventListener("click", () => exportResult("txt"));
 document.getElementById("download-srt").addEventListener("click", () => exportResult("srt"));

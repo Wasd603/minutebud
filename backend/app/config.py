@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     whisper_bin: Path | None = None
     models_dir: Path = BACKEND_ROOT / "data" / "models"
     recordings_dir: Path = BACKEND_ROOT / "data" / "recordings"
+    openrouter_api_key: str = ""
+    openrouter_key_file: Path = BACKEND_ROOT / "data" / ".openrouter_key"
+    notes_model: str = "openai/gpt-4o-mini"
     hf_repo_id: str = "ggerganov/whisper.cpp"
     supported_languages: tuple[str, ...] = ("en", "hu", "ro")
     default_language: str = "en"

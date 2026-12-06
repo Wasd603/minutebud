@@ -82,7 +82,20 @@
     </fieldset>
     <fieldset>
       <legend>AI meeting notes</legend>
-      <p id="detail-notes" class="placeholder">AI meeting notes are not implemented yet.</p>
+      <div id="notes-key-row" class="row" hidden>
+        <input type="password" id="notes-key" placeholder="OpenRouter API key" />
+        <button id="notes-key-save">Save key</button>
+        <span class="placeholder">No API key configured.</span>
+      </div>
+      <label>Model <select id="detail-notes-model"></select></label>
+      <label><input type="checkbox" id="detail-notes-custom" /> Custom model id</label>
+      <input type="text" id="detail-notes-model-custom" placeholder="e.g. openai/gpt-4o-mini" hidden />
+      <div class="row">
+        <button id="detail-notes-generate">Generate notes</button>
+        <button id="detail-notes-copy" disabled>Copy notes</button>
+      </div>
+      <div id="detail-notes-status"></div>
+      <div id="detail-notes" class="transcript placeholder">Generate notes from the transcript with an OpenRouter model.</div>
     </fieldset>
   </div>
 </section>

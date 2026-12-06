@@ -84,7 +84,31 @@ transcribed on demand at any time:
 | `DELETE /api/meetings/{id}` | Delete a recording with its metadata and transcript |
 
 Metadata (display name, language, tags) is stored in a `<id>.meta.json`
-sidecar; the last transcription result in `<id>.transcript.json`.
+sidecar; the last transcription result in `<id>.transcript.json` and the
+AI meeting notes in `<id>.notes.json`.
+
+### AI meeting notes (OpenRouter)
+
+Notes are generated from the meeting transcript through
+[OpenRouter](https://openrouter.ai). The API key is read from the
+`MINUTEBUD_OPENROUTER_API_KEY` environment variable; if unset, a key can
+be saved once from the meeting detail view (`PUT /api/notes/config/api-key`)
+and is stored locally in `backend/data/.openrouter_key` with `0600`
+permissions (the directory is gitignored). The key is never returned by
+any endpoint — only whether one is configured.
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/notes/config` | Whether an API key is configured and the default model |
+| `PUT /api/notes/config/api-key` | Store an API key locally |
+| `DELETE /api/notes/config/api-key` | Remove the locally stored key |
+| `GET /api/notes/models` | Available OpenRouter models |
+| `POST /api/meetings/{id}/notes` | Generate notes (saves `<id>.notes.json` next to the recording) |
+
+Model selection happens in the meeting detail view (dropdown from the
+OpenRouter catalog, or a custom model id); the default is configurable
+via `MINUTEBUD_NOTES_MODEL` (default `openai/gpt-4o-mini`). Notes are
+written in the transcript's language.
 
 ### Configuration
 

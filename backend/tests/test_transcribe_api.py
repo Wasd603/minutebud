@@ -297,3 +297,103 @@ def test_delete_meeting_removes_metadata(client, settings):
     assert resp.status_code == 200
     leftovers = [p.name for p in settings.recordings_dir.iterdir()]
     assert leftovers == []
+
+
+def test_notes_config_without_key(client):
+    resp = client.get("/api/notes/config")
+    assert resp.status_code == 200
+    assert resp.json() == {"api_key_set": False, "default_model": "openai/gpt-4o-mini"}
+
+
+def test_notes_api_key_stored_safely(client, settings):
+    resp = client.put(
+        "/api/notes/config/api-key", json={"api_key": "sk-or-test-123"}
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"api_key_set": True}
+    key_file = settings.openrouter_key_file
+    assert key_file.read_text().strip() == "sk-or-test-123"
+    assert (key_file.stat().st_mode & 0o777) == 0o600
+    resp = client.get("/api/notes/config")
+    assert "sk-or-test-123" not in resp.text
+    assert resp.json()["api_key_set"] is True
+    resp = client.delete("/api/notes/config/api-key")
+    assert resp.json() == {"api_key_set": False}
+    assert not settings.openrouter_key_file.exists()
+
+
+def test_notes_models_endpoint(client):
+    with patch("app.routers.notes.list_models") as mock_models:
+        mock_models.return_value = [
+            {"id": "openai/gpt-4o-mini", "name": "GPT-4o mini"},
+            {"id": "a/b", "name": "A B"},
+        ]
+        resp = client.get("/api/notes/models")
+    assert resp.status_code == 200
+    assert [m["id"] for m in resp.json()["models"]] == ["openai/gpt-4o-mini", "a/b"]
+    assert resp.json()["default"] == "openai/gpt-4o-mini"
+
+
+def test_generate_notes_success(client, settings):
+    saved = _save_meeting(client)
+    client.patch("/api/meetings/" + saved["id"], json={"language": "hu"})
+    client.put("/api/notes/config/api-key", json={"api_key": "sk-or-test-123"})
+    with patch("app.whisper.run_transcription", side_effect=_fake_run), patch(
+        "app.whisper.binary_available", return_value=True
+    ):
+        client.post(
+            "/api/meetings/" + saved["id"] + "/transcribe",
+            data={"language": "hu", "model": "base"},
+        )
+    with patch("app.routers.meetings.generate_notes") as mock_gen:
+        mock_gen.return_value = {"notes": "# Summary\nRendben.", "model": "x/y", "language": "hu"}
+        resp = client.post(
+            "/api/meetings/" + saved["id"] + "/notes",
+            json={"model": "x/y"},
+        )
+    assert resp.status_code == 200
+    assert resp.json()["notes"].startswith("# Summary")
+    args = mock_gen.call_args.args
+    assert args[3] == "hu"
+    assert args[4] == "x/y"
+    detail = client.get("/api/meetings/" + saved["id"]).json()
+    assert detail["notes"]["notes"].startswith("# Summary")
+    assert detail["notes_configured"] is True
+
+
+def test_generate_notes_no_key_400(client):
+    saved = _save_meeting(client)
+    resp = client.post("/api/meetings/" + saved["id"] + "/notes", json={})
+    assert resp.status_code == 400
+    assert "API key" in resp.json()["detail"]
+
+
+def test_generate_notes_no_transcript_400(client):
+    saved = _save_meeting(client)
+    client.put("/api/notes/config/api-key", json={"api_key": "sk-or-test-123"})
+    resp = client.post("/api/meetings/" + saved["id"] + "/notes", json={})
+    assert resp.status_code == 400
+    assert "transcript" in resp.json()["detail"]
+
+
+def test_generate_notes_unknown_meeting_404(client):
+    resp = client.post("/api/meetings/nope.webm/notes", json={})
+    assert resp.status_code == 404
+
+
+def test_openrouter_error_propagates(client):
+    from app.openrouter import OpenRouterError
+
+    saved = _save_meeting(client)
+    client.put("/api/notes/config/api-key", json={"api_key": "sk-or-test-123"})
+    with patch("app.whisper.run_transcription", side_effect=_fake_run), patch(
+        "app.whisper.binary_available", return_value=True
+    ):
+        client.post(
+            "/api/meetings/" + saved["id"] + "/transcribe",
+            data={"language": "en", "model": "base"},
+        )
+    with patch("app.routers.meetings.generate_notes") as mock_gen:
+        mock_gen.side_effect = OpenRouterError("OpenRouter rejected the API key", status=401)
+        resp = client.post("/api/meetings/" + saved["id"] + "/notes", json={})
+    assert resp.status_code == 401

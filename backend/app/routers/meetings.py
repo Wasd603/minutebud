@@ -10,6 +10,14 @@ from pydantic import BaseModel, Field
 
 from ..config import Settings
 from ..model_manager import ModelManager
+from ..openrouter import (
+    OpenRouterError,
+    default_model,
+    generate_notes,
+    get_api_key,
+    load_notes,
+    save_notes,
+)
 from ..routers.models import get_manager, get_settings
 from ..whisper import WhisperError, run_transcription_async
 
@@ -79,6 +87,10 @@ class MeetingUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     language: str | None = None
     tags: list[str] | None = None
+
+
+class NotesRequest(BaseModel):
+    model: str | None = None
 
 
 @router.get("")
@@ -166,6 +178,9 @@ def get_meeting(
         "size_bytes": path.stat().st_size,
         "created_at": datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat(),
         "transcript": _load_transcript(settings.recordings_dir, meeting_id),
+        "notes": load_notes(settings.recordings_dir, meeting_id),
+        "notes_configured": bool(get_api_key(settings)),
+        "notes_default_model": default_model(settings),
     }
 
 
@@ -192,6 +207,37 @@ def update_meeting(
         meta["tags"] = _normalize_tags(update.tags)
     _save_meta(settings.recordings_dir, meeting_id, meta)
     return {"id": meeting_id, **meta}
+
+
+@router.post("/{meeting_id}/notes")
+def generate_meeting_notes(
+    meeting_id: str,
+    request: NotesRequest,
+    settings: Settings = Depends(get_settings),
+):
+    path = _safe_path(settings.recordings_dir, meeting_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=f"unknown meeting {meeting_id!r}")
+    api_key = get_api_key(settings)
+    if not api_key:
+        raise HTTPException(
+            status_code=400,
+            detail="no OpenRouter API key configured; set MINUTEBUD_OPENROUTER_API_KEY or save one via /api/notes/config",
+        )
+    transcript = _load_transcript(settings.recordings_dir, meeting_id)
+    if not transcript or not (transcript.get("text") or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="no transcript available; transcribe the meeting first",
+        )
+    language = _load_meta(settings.recordings_dir, meeting_id)["language"] or "en"
+    model = request.model or default_model(settings)
+    try:
+        notes = generate_notes(settings, api_key, transcript["text"], language, model)
+    except OpenRouterError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    save_notes(settings.recordings_dir, meeting_id, notes)
+    return {"id": meeting_id, **notes}
 
 
 @router.get("/{meeting_id}/audio")
@@ -250,4 +296,5 @@ def delete_meeting(
     path.with_suffix(".txt").unlink(missing_ok=True)
     path.with_suffix(".meta.json").unlink(missing_ok=True)
     path.with_suffix(".transcript.json").unlink(missing_ok=True)
+    path.with_suffix(".notes.json").unlink(missing_ok=True)
     return {"deleted": meeting_id}
