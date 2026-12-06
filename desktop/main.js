@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, dialog, ipcMain, protocol, shell } = require("electron");
+const { app, BrowserWindow, desktopCapturer, dialog, ipcMain, protocol, session, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const url = require("url");
@@ -19,6 +19,13 @@ const MIME = {
 };
 
 let mainWindow = null;
+
+// Chromium feature flags: system-audio loopback for screen capture
+// (required on Electron 31-39; harmless on 39+)
+app.commandLine.appendSwitch(
+  "enable-features",
+  "PulseaudioLoopbackForScreenShare,MacSckSystemAudioLoopbackOverride,MacLoopbackAudioForScreenShare"
+);
 
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true } },
@@ -78,8 +85,27 @@ app.on("second-instance", () => {
   }
 });
 
+function registerDisplayMediaHandler() {
+  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    let answered = false;
+    const reply = (arg) => {
+      if (answered) return;
+      answered = true;
+      try { callback(arg); } catch (err) { /* request already cancelled */ }
+    };
+    desktopCapturer.getSources({ types: ["screen"] }).then((sources) => {
+      if (!sources.length) {
+        reply({});
+        return;
+      }
+      reply({ video: sources[0], audio: "loopback" });
+    }).catch(() => reply({}));
+  });
+}
+
 app.whenReady().then(() => {
   registerAppProtocol();
+  registerDisplayMediaHandler();
   ipcMain.handle("minutebud:request", (_ev, route, payload) => api.handle(route, payload));
   ipcMain.handle("minutebud:pickFolder", async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
