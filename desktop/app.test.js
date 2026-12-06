@@ -35,3 +35,20 @@ test("no python backend remains", () => {
   assert.ok(!fs.existsSync(path.join(repo, "backend")));
   assert.ok(!fs.existsSync(path.join(repo, "backend", "requirements.txt")));
 });
+
+test("display media handler and loopback flags are registered", () => {
+  const mainJs = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
+  assert.ok(mainJs.includes("setDisplayMediaRequestHandler"));
+  assert.ok(mainJs.includes('audio: "loopback"'));
+  assert.ok(mainJs.includes("PulseaudioLoopbackForScreenShare"));
+});
+
+test("UI offers desktop, mic and combined sources", () => {
+  const html = fs.readFileSync(path.join(ROOT, "static", "index.html"), "utf8");
+  assert.ok(html.includes('value="microphone"'));
+  assert.ok(html.includes('value="device"'));
+  assert.ok(html.includes('value="mic-device"'));
+  const appJs = fs.readFileSync(path.join(ROOT, "static", "app.js"), "utf8");
+  assert.ok(appJs.includes("createMediaStreamDestination"));
+  assert.ok(appJs.includes("openDesktopAudioStream"));
+});

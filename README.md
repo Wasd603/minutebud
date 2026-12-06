@@ -13,9 +13,19 @@ talks to the main process over IPC.
 
 ## Features
 
-- **Record** — microphone, device / tab audio, or imported audio files;
-  live recording timer; optional name and tags before recording; saved
-  to the configurable save location, never transcribed automatically
+- **Record** — microphone, desktop (system) audio, **desktop + microphone
+  simultaneously**, or imported audio files; live recording timer;
+  optional name and tags before recording; saved to the configurable
+  save location, never transcribed automatically
+
+  System-audio loopback is captured natively (no virtual audio driver)
+  via `session.setDisplayMediaRequestHandler` with Chromium loopback
+  feature flags. Platform support: Windows, macOS 13+ (Screen Recording
+  permission required), Linux/X11 with PulseAudio. On Wayland without
+  PipeWire screen-audio, desktop audio is unavailable and the app says
+  so explicitly — use the microphone there. For **desktop + microphone**,
+  both streams are merged through a Web Audio graph so one recording
+  contains both.
 - **Meetings** — saved recordings with tag filter; click one to open
   the detail view: rename, language, tags, on-demand transcription,
   timestamped transcript with copy / `.txt` / `.srt` export

@@ -51,6 +51,8 @@ const modelRowTpl = document.getElementById("model-row-tpl");
 let recorder = null;
 let chunks = [];
 let activeStream = null;
+let activeStreams = null;
+let audioContext = null;
 let lastResult = null;
 let timerInterval = null;
 let modelPollTimer = null;
@@ -86,27 +88,63 @@ function stopModelPolling() {
   if (modelPollTimer) { clearInterval(modelPollTimer); modelPollTimer = null; }
 }
 
-async function openStream(source) {
-  if (source === "microphone") {
-    return navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
-  }
+function micConstraints() {
+  return { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
+}
+
+async function openMicStream() {
+  return navigator.mediaDevices.getUserMedia(micConstraints());
+}
+
+async function openDesktopAudioStream() {
   const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
   if (stream.getAudioTracks().length === 0) {
     stream.getTracks().forEach((t) => t.stop());
     throw new Error(
-      "No audio track was shared. Select a tab or screen and enable 'Share audio'/'Share tab audio'."
+      "No system audio track was provided by the platform. " +
+      "System audio loopback is available on Windows, macOS 13+ and Linux/X11 with PulseAudio; " +
+      "on Wayland without PipeWire screen-audio it is not supported — try Microphone instead."
     );
   }
   stream.getVideoTracks().forEach((t) => t.stop());
   return new MediaStream(stream.getAudioTracks());
 }
 
+async function openStream(source) {
+  if (source === "microphone") return openMicStream();
+  if (source === "device") return openDesktopAudioStream();
+  // Desktop + microphone: merge both sources into one audio track
+  // through a Web Audio graph so a single MediaRecorder captures both.
+  const desktopStream = await openDesktopAudioStream();
+  let micStream;
+  try {
+    micStream = await openMicStream();
+  } catch (err) {
+    desktopStream.getTracks().forEach((t) => t.stop());
+    throw err;
+  }
+  audioContext = new AudioContext();
+  const destination = audioContext.createMediaStreamDestination();
+  audioContext.createMediaStreamSource(desktopStream).connect(destination);
+  audioContext.createMediaStreamSource(micStream).connect(destination);
+  activeStreams = [desktopStream, micStream];
+  return destination.stream;
+}
+
 function stopStream() {
   if (activeStream) {
     activeStream.getTracks().forEach((t) => t.stop());
     activeStream = null;
+  }
+  if (activeStreams) {
+    for (const stream of activeStreams) {
+      stream.getTracks().forEach((t) => t.stop());
+    }
+    activeStreams = null;
+  }
+  if (audioContext) {
+    audioContext.close().catch(() => {});
+    audioContext = null;
   }
 }
 
@@ -257,7 +295,12 @@ async function startRecording() {
   recordNameInput.disabled = true;
   recordTagsInput.disabled = true;
   startTimer();
-  setStatus("Recording from " + (selectedSource() === "microphone" ? "microphone" : "device audio") + "…");
+  const label = {
+    "microphone": "microphone",
+    "device": "desktop audio",
+    "mic-device": "desktop + microphone",
+  }[selectedSource()] || selectedSource();
+  setStatus("Recording from " + label + "…");
 }
 
 function stopRecording() {
