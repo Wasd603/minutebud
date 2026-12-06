@@ -111,34 +111,8 @@ function stopStream() {
 }
 
 
-const isDesktop = typeof window.minutebud === "object" && window.minutebud !== null;
-
-async function api(route, payload) {
-  if (isDesktop) return window.minutebud.request(route, payload);
-  const space = route.indexOf(" ");
-  const method = route.slice(0, space);
-  const urlPath = route.slice(space + 1);
-  const opts = { method };
-  if (payload && payload.file) {
-    const form = new FormData();
-    form.append("file", new Blob([payload.file.data], { type: payload.file.type }), payload.file.name);
-    for (const key of ["name", "language", "tags"]) {
-      if (payload[key] !== undefined) form.append(key, payload[key]);
-    }
-    opts.body = form;
-  } else if (payload && payload.json) {
-    opts.headers = { "Content-Type": "application/json" };
-    opts.body = JSON.stringify(payload.json);
-  } else if (payload && payload.fields) {
-    const form = new FormData();
-    for (const [k, v] of Object.entries(payload.fields)) {
-      if (v !== undefined && v !== null && v !== false) form.append(k, String(v));
-    }
-    opts.body = form;
-  }
-  const resp = await fetch(urlPath, opts);
-  const body = await resp.json().catch(() => ({}));
-  return { status: resp.status, body };
+function api(route, payload) {
+  return window.minutebud.request(route, payload);
 }
 
 function assertOk(resp) {
@@ -149,12 +123,10 @@ function assertOk(resp) {
 }
 
 async function blobPayload(file) {
-  if (!isDesktop) return { data: file, name: file.name, type: file.type };
   return { data: await file.arrayBuffer(), name: file.name, type: file.type };
 }
 
 async function meetingAudioUrl(meetingId) {
-  if (!isDesktop) return "/api/meetings/" + encodeURIComponent(meetingId) + "/audio";
   const resp = await api("GET /api/meetings/" + encodeURIComponent(meetingId) + "/audio");
   assertOk(resp);
   return URL.createObjectURL(new Blob([resp.body.data], { type: "audio/webm" }));
@@ -262,7 +234,7 @@ function stopTimer() {
 async function startRecording() {
   setError("");
   if (!window.isSecureContext) {
-    setError("Audio capture requires HTTPS or localhost.");
+    setError("Audio capture is not available in this window context.");
     return;
   }
   try {
@@ -309,7 +281,7 @@ async function saveRecording() {
   const name = new Date().toISOString().replace(/[:.]/g, "-") + ".webm";
   try {
     const body = assertOk(await api("POST /api/meetings", {
-      file: { data: isDesktop ? await blob.arrayBuffer() : blob, name, type: "audio/webm" },
+      file: { data: await blob.arrayBuffer(), name, type: "audio/webm" },
       name: recordNameInput.value,
       tags: recordTagsInput.value,
     }));
@@ -731,7 +703,6 @@ async function applySettings() {
 }
 
 async function browseSettingsDir() {
-  if (!isDesktop) return;
   const dir = await window.minutebud.pickFolder();
   if (dir) settingsDataDirInput.value = dir;
 }
@@ -831,7 +802,7 @@ saveFileBtn.addEventListener("click", saveImportedFile);
 detailBackBtn.addEventListener("click", () => { showMeetingList(); refreshMeetings(); });
 detailSaveBtn.addEventListener("click", saveMeetingDetails);
 detailTranscribeBtn.addEventListener("click", transcribeMeeting);
-if (isDesktop) settingsTabBtn.hidden = false;
+settingsTabBtn.hidden = false;
 settingsSaveBtn.addEventListener("click", applySettings);
 settingsBrowseBtn.addEventListener("click", browseSettingsDir);
 notesKeySaveBtn.addEventListener("click", saveNotesKey);

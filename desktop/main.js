@@ -25,9 +25,6 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 function staticDir() {
-  if (process.env.MINUTEBUD_STATIC_DIR) return process.env.MINUTEBUD_STATIC_DIR;
-  const packaged = path.join(process.resourcesPath || "", "backend", "app", "static");
-  if (fs.existsSync(path.join(packaged, "index.html"))) return packaged;
   return config.staticDir;
 }
 
