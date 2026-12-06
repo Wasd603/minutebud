@@ -22,7 +22,8 @@ Use this structure:
 # Key points
 Bullet list of the main topics and decisions.
 # Discussion and conclusions
-Bullets for each notable thread: what was discussed, the arguments raised, and the conclusion reached. Write "None identified." if there are none.
+A markdown table with three columns: "Point", "Essential discussion", "Decision / conclusion".
+One numbered row per discussed point, in the order they came up: "[n] <point/topic>" in the first column, the key arguments and considerations in the second, and the outcome reached in the third (write "No decision" if none was reached). Translate the column headers into the meeting language. If nothing was discussed, write "None identified."
 # Action items
 Bullet list with owner (if mentioned) and deadline (if mentioned). Write "None identified." if there are none.
 # Open questions
