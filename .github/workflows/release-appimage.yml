@@ -38,8 +38,9 @@ jobs:
           python3 -m pip install --no-cache-dir appimage-builder
       - name: Build AppImage
         env:
-          APP_VERSION: ${{ inputs.version || github.ref_name }}
+          RAW_VERSION: ${{ inputs.version || github.ref_name }}
         run: |
+          export APP_VERSION="${RAW_VERSION#v}"
           export APPIMAGE_EXTRACT_AND_RUN=1
           appimage-builder --recipe packaging/appimage-builder.yml --skip-test
       - name: Smoke test AppImage
@@ -65,9 +66,9 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ inputs.version || github.ref_name }}
+          RAW_VERSION: ${{ inputs.version || github.ref_name }}
         run: |
-          TAG="v${VERSION#v}"
+          TAG="v${RAW_VERSION#v}"
           cat > /tmp/notes.md <<"__NOTES_EOF__"
           First release of minutebud.
 
