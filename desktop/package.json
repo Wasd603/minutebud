@@ -2,12 +2,13 @@
   "name": "minutebud-desktop",
   "productName": "minutebud",
   "version": "0.2.0",
-  "description": "minutebud — meeting transcript creator (desktop shell)",
+  "description": "minutebud \u2014 meeting transcript creator (desktop shell)",
   "main": "main.js",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "test": "node --test desktop.test.js"
   },
   "devDependencies": {
     "electron": "^33.0.0"
@@ -15,7 +16,9 @@
   "build": {
     "appId": "com.minutebud.app",
     "files": [
-      "main.js"
+      "main.js",
+      "preload.js",
+      "lib/**"
     ],
     "extraResources": [
       {
@@ -24,9 +27,15 @@
         "filter": [
           "**/*",
           "!tests/**",
-          "!__pycache__/**",
-          "!data/**",
-          "!vendor/**"
+          "**/__pycache__/**",
+          "!data/**"
+        ]
+      },
+      {
+        "from": "../backend/vendor",
+        "to": "backend/vendor",
+        "filter": [
+          "whisper.cpp/build/bin/whisper-cli"
         ]
       }
     ],

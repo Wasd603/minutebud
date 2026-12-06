@@ -102,6 +102,56 @@ function stopStream() {
   }
 }
 
+
+const isDesktop = typeof window.minutebud === "object" && window.minutebud !== null;
+
+async function api(route, payload) {
+  if (isDesktop) return window.minutebud.request(route, payload);
+  const space = route.indexOf(" ");
+  const method = route.slice(0, space);
+  const urlPath = route.slice(space + 1);
+  const opts = { method };
+  if (payload && payload.file) {
+    const form = new FormData();
+    form.append("file", new Blob([payload.file.data], { type: payload.file.type }), payload.file.name);
+    for (const key of ["name", "language", "tags"]) {
+      if (payload[key] !== undefined) form.append(key, payload[key]);
+    }
+    opts.body = form;
+  } else if (payload && payload.json) {
+    opts.headers = { "Content-Type": "application/json" };
+    opts.body = JSON.stringify(payload.json);
+  } else if (payload && payload.fields) {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(payload.fields)) {
+      if (v !== undefined && v !== null && v !== false) form.append(k, String(v));
+    }
+    opts.body = form;
+  }
+  const resp = await fetch(urlPath, opts);
+  const body = await resp.json().catch(() => ({}));
+  return { status: resp.status, body };
+}
+
+function assertOk(resp) {
+  if (resp.status >= 400) {
+    throw new Error(resp.body.detail || ("HTTP " + resp.status));
+  }
+  return resp.body;
+}
+
+async function blobPayload(file) {
+  if (!isDesktop) return { data: file, name: file.name, type: file.type };
+  return { data: await file.arrayBuffer(), name: file.name, type: file.type };
+}
+
+async function meetingAudioUrl(meetingId) {
+  if (!isDesktop) return "/api/meetings/" + encodeURIComponent(meetingId) + "/audio";
+  const resp = await api("GET /api/meetings/" + encodeURIComponent(meetingId) + "/audio");
+  assertOk(resp);
+  return URL.createObjectURL(new Blob([resp.body.data], { type: "audio/webm" }));
+}
+
 function updateSourceUI() {
   const isFile = selectedSource() === "file";
   fileLabel.hidden = !isFile;
@@ -117,9 +167,9 @@ function parseTags(text) {
 async function refreshForm() {
   try {
     const [langs, models, notesCfg] = await Promise.all([
-      fetch("/api/languages").then((r) => r.json()),
-      fetch("/api/models").then((r) => r.json()),
-      fetch("/api/notes/config").then((r) => r.json()),
+      api("GET /api/languages").then(assertOk),
+      api("GET /api/models").then(assertOk),
+      api("GET /api/notes/config").then(assertOk),
     ]);
     notesKeySet = notesCfg.api_key_set;
     if (!detailLanguageSelect.options.length) {
@@ -141,7 +191,7 @@ async function refreshForm() {
 
 async function refreshNotesModels() {
   try {
-    const body = await fetch("/api/notes/models").then((r) => r.json());
+    const body = await api("GET /api/notes/models").then(assertOk);
     notesModelSelect.textContent = "";
     for (const m of body.models || []) {
       notesModelSelect.append(new Option(m.name + " (" + m.id + ")", m.id, false, m.id === body.default));
@@ -161,13 +211,7 @@ async function saveNotesKey() {
   }
   setError("");
   try {
-    const resp = await fetch("/api/notes/config/api-key", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ api_key: key }),
-    });
-    const body = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    assertOk(await api("PUT /api/notes/config/api-key", { json: { api_key: key } }));
     notesKeySet = true;
     notesKeyInput.value = "";
     updateNotesUI();
@@ -253,15 +297,14 @@ async function saveRecording() {
     return;
   }
   setStatus("Saving recording…");
-  const form = new FormData();
+  const blob = new Blob(chunks, { type: "audio/webm" });
   const name = new Date().toISOString().replace(/[:.]/g, "-") + ".webm";
-  form.append("file", new Blob(chunks, { type: "audio/webm" }), name);
-  form.append("name", recordNameInput.value);
-  form.append("tags", recordTagsInput.value);
   try {
-    const resp = await fetch("/api/meetings", { method: "POST", body: form });
-    const body = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    const body = assertOk(await api("POST /api/meetings", {
+      file: { data: isDesktop ? await blob.arrayBuffer() : blob, name, type: "audio/webm" },
+      name: recordNameInput.value,
+      tags: recordTagsInput.value,
+    }));
     setStatus("Saved to Meetings: " + body.id);
     recordNameInput.value = "";
     recordTagsInput.value = "";
@@ -279,14 +322,9 @@ async function saveImportedFile() {
   }
   setError("");
   setStatus("Saving " + file.name + "…");
-  const form = new FormData();
-  form.append("file", file, file.name);
-  form.append("name", recordNameInput.value || file.name);
-  form.append("tags", recordTagsInput.value);
+  const form = { file: await blobPayload(file), name: recordNameInput.value || file.name, tags: recordTagsInput.value };
   try {
-    const resp = await fetch("/api/meetings", { method: "POST", body: form });
-    const body = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    const body = assertOk(await api("POST /api/meetings", form));
     setStatus("Saved to Meetings: " + body.id);
     recordNameInput.value = "";
     recordTagsInput.value = "";
@@ -492,10 +530,7 @@ function showMeetingList() {
 async function refreshMeetings() {
   let meetings;
   try {
-    const resp = await fetch("/api/meetings");
-    const body = await resp.json();
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
-    meetings = body.meetings || [];
+    meetings = (await api("GET /api/meetings").then(assertOk)).meetings || [];
   } catch (err) {
     setError("Could not load meetings: " + err.message);
     return;
@@ -544,10 +579,7 @@ async function refreshMeetings() {
 
 async function openMeeting(meetingId) {
   try {
-    const resp = await fetch("/api/meetings/" + encodeURIComponent(meetingId));
-    const body = await resp.json();
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
-    currentMeeting = body;
+    currentMeeting = await api("GET /api/meetings/" + encodeURIComponent(meetingId)).then(assertOk);
   } catch (err) {
     setError("Could not open meeting: " + err.message);
     return;
@@ -584,13 +616,7 @@ async function saveMeetingDetails() {
     language: detailLanguageSelect.value || null,
   };
   try {
-    const resp = await fetch("/api/meetings/" + encodeURIComponent(currentMeeting.id), {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const body = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    const body = await api("PATCH /api/meetings/" + encodeURIComponent(currentMeeting.id), { json: payload }).then(assertOk);
     currentMeeting = { ...currentMeeting, ...body };
     detailStatusEl.textContent = "Details saved.";
   } catch (err) {
@@ -603,17 +629,13 @@ async function transcribeMeeting() {
   setError("");
   detailTranscribeBtn.disabled = true;
   detailStatusEl.textContent = "Transcribing…";
-  const form = new FormData();
-  form.append("language", detailLanguageSelect.value);
-  form.append("model", detailModelSelect.value);
-  if (detailGpuCheckbox.checked) form.append("use_gpu", "true");
+  const form = {
+    language: detailLanguageSelect.value,
+    model: detailModelSelect.value,
+    use_gpu: detailGpuCheckbox.checked || undefined,
+  };
   try {
-    const resp = await fetch("/api/meetings/" + encodeURIComponent(currentMeeting.id) + "/transcribe", {
-      method: "POST",
-      body: form,
-    });
-    const body = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    const body = await api("POST /api/meetings/" + encodeURIComponent(currentMeeting.id) + "/transcribe", form).then(assertOk);
     lastResult = body;
     currentMeeting.transcript = body;
     renderTranscript(detailTranscriptEl, body);
@@ -640,13 +662,7 @@ async function generateNotes() {
   notesGenerateBtn.disabled = true;
   notesStatusEl.textContent = "Generating notes…";
   try {
-    const resp = await fetch("/api/meetings/" + encodeURIComponent(currentMeeting.id) + "/notes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model }),
-    });
-    const body = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    const body = await api("POST /api/meetings/" + encodeURIComponent(currentMeeting.id) + "/notes", { json: { model } }).then(assertOk);
     lastNotes = body;
     currentMeeting.notes = body;
     renderNotes(body);
@@ -662,9 +678,7 @@ async function generateNotes() {
 
 async function deleteMeeting(meetingId) {
   try {
-    const resp = await fetch("/api/meetings/" + encodeURIComponent(meetingId), { method: "DELETE" });
-    const body = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    assertOk(await api("DELETE /api/meetings/" + encodeURIComponent(meetingId)));
     setError("");
   } catch (err) {
     setError(err.message);
@@ -675,17 +689,14 @@ async function deleteMeeting(meetingId) {
 async function refreshModels() {
   let models;
   try {
-    const resp = await fetch("/api/models");
-    const body = await resp.json();
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
-    models = body.models || [];
+    models = (await api("GET /api/models").then(assertOk)).models || [];
   } catch (err) {
     setError("Could not load models: " + err.message);
     return;
   }
   let jobs = {};
   try {
-    const body = await fetch("/api/models/downloads").then((r) => r.json());
+    const body = await api("GET /api/models/downloads").then(assertOk);
     for (const job of body.jobs || []) jobs[job.model_id] = job;
   } catch (err) { /* no active jobs */ }
 
@@ -736,11 +747,9 @@ function installButton(modelId) {
   return btn;
 }
 
-async function apiCall(url, options) {
+async function apiCall(route) {
   try {
-    const resp = await fetch(url, options);
-    const body = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(body.detail || ("HTTP " + resp.status));
+    await api(route).then(assertOk);
     setError("");
   } catch (err) {
     setError(err.message);
@@ -748,9 +757,9 @@ async function apiCall(url, options) {
   refreshModels();
 }
 
-function installModel(modelId) { apiCall("/api/models/" + modelId + "/download", { method: "POST" }); }
-function cancelDownload(modelId) { apiCall("/api/models/downloads/" + modelId + "/cancel", { method: "POST" }); }
-function deleteModel(modelId) { apiCall("/api/models/" + modelId, { method: "DELETE" }); }
+function installModel(modelId) { apiCall("POST /api/models/" + modelId + "/download"); }
+function cancelDownload(modelId) { apiCall("POST /api/models/downloads/" + modelId + "/cancel"); }
+function deleteModel(modelId) { apiCall("DELETE /api/models/" + modelId); }
 
 for (const btn of document.querySelectorAll(".tab")) {
   btn.addEventListener("click", () => showTab(btn.dataset.tab));

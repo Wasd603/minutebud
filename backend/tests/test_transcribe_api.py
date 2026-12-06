@@ -407,11 +407,29 @@ def test_frontend_includes_markdown_renderer(client):
     assert ".innerHTML = renderMarkdown" in resp.text
 
 
-def test_desktop_main_launches_backend_command(client):
+def test_desktop_main_is_self_contained(client):
     from pathlib import Path
 
-    main_js = Path(__file__).resolve().parent.parent.parent / "desktop" / "main.js"
-    src = main_js.read_text(encoding="utf-8")
-    assert '"-m", "uvicorn", "app.main:app"' in src
-    assert "/api/health" in src
-    assert "requestSingleInstanceLock" in src
+    root = Path(__file__).resolve().parent.parent.parent
+    main_js = (root / "desktop" / "main.js").read_text(encoding="utf-8")
+    assert "uvicorn" not in main_js
+    assert "127.0.0.1" not in main_js
+    assert "localhost" not in main_js
+    assert "minutebud:request" in main_js
+    assert "app://static/index.html" in main_js
+    assert "requestSingleInstanceLock" in main_js
+    api_js = (root / "desktop" / "lib" / "api.js").read_text(encoding="utf-8")
+    for route in (
+        "GET /api/meetings",
+        "POST /api/meetings",
+        "PATCH",
+        "DELETE",
+        "/transcribe",
+        "/notes",
+        "GET /api/models",
+        "/download",
+        "/cancel",
+        "GET /api/notes/models",
+        "PUT /api/notes/config/api-key",
+    ):
+        assert route in api_js, route
