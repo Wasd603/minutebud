@@ -1,9 +1,14 @@
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 
 from .config import Settings, get_settings
 from .model_manager import ModelManager
 from .routers import models as models_router
 from .routers import transcribe as transcribe_router
+
+STATIC_DIR = Path(__file__).parent / "static"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -20,7 +25,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/")
     def root():
-        return {"name": "minutebud", "docs": "/docs"}
+        return {"name": "minutebud", "docs": "/docs", "capture": "/capture"}
+
+    @app.get("/capture", include_in_schema=False)
+    def capture():
+        return FileResponse(STATIC_DIR / "index.html")
 
     return app
 

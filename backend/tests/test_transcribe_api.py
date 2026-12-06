@@ -120,3 +120,18 @@ def test_run_transcription_unsupported_language_raises(tmp_path):
         assert False, "expected WhisperError"
     except WhisperError:
         pass
+
+
+def test_capture_page_served(client):
+    resp = client.get("/capture")
+    assert resp.status_code == 200
+    assert "audio source" in resp.text.lower()
+    assert 'value="microphone"' in resp.text
+    assert 'value="device"' in resp.text
+
+
+def test_capture_page_includes_file_import(client):
+    resp = client.get("/capture")
+    assert resp.status_code == 200
+    assert 'value="file"' in resp.text
+    assert 'type="file" id="file"' in resp.text
