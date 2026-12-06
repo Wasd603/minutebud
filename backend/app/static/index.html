@@ -24,6 +24,7 @@
   <legend>Audio source</legend>
   <label><input type="radio" name="source" value="microphone" checked /> Microphone</label>
   <label><input type="radio" name="source" value="device" /> Device / tab audio</label>
+  <label><input type="radio" name="source" value="file" /> Import audio file</label>
 </fieldset>
 <fieldset>
   <legend>Transcription</legend>
@@ -32,7 +33,9 @@
   <label><input type="checkbox" id="use-gpu" /> Use GPU (if available)</label>
 </fieldset>
 <div class="row">
+  <label id="file-label" hidden>File <input type="file" id="file" accept=".wav,.mp3,.m4a,.flac,.ogg,.opus,.webm,.mp4" /></label>
   <button id="start">Start recording</button>
+  <button id="transcribe-file" hidden>Transcribe file</button>
   <button id="stop" disabled>Stop &amp; transcribe</button>
 </div>
 <p id="status"></p>
@@ -47,6 +50,9 @@ const modelSelect = document.getElementById("model");
 const gpuCheckbox = document.getElementById("use-gpu");
 const startBtn = document.getElementById("start");
 const stopBtn = document.getElementById("stop");
+const fileLabel = document.getElementById("file-label");
+const fileInput = document.getElementById("file");
+const transcribeFileBtn = document.getElementById("transcribe-file");
 const statusEl = document.getElementById("status");
 const errorEl = document.getElementById("error");
 const resultEl = document.getElementById("result");
@@ -88,6 +94,14 @@ function stopStream() {
     activeStream.getTracks().forEach((t) => t.stop());
     activeStream = null;
   }
+}
+
+function updateSourceUI() {
+  const isFile = selectedSource() === "file";
+  fileLabel.hidden = !isFile;
+  transcribeFileBtn.hidden = !isFile;
+  startBtn.hidden = isFile;
+  stopBtn.hidden = isFile;
 }
 
 async function refreshForm() {
@@ -173,8 +187,39 @@ async function transcribe() {
   }
 }
 
+async function transcribeFile() {
+  const file = fileInput.files[0];
+  if (!file) {
+    setError("Select an audio file to transcribe.");
+    return;
+  }
+  setError("");
+  resultEl.textContent = "";
+  setStatus("Transcribing " + file.name + "…");
+  const form = new FormData();
+  form.append("file", file, file.name);
+  form.append("language", languageSelect.value);
+  form.append("model", modelSelect.value);
+  if (gpuCheckbox.checked) form.append("use_gpu", "true");
+  try {
+    const resp = await fetch("/api/transcribe", { method: "POST", body: form });
+    const body = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(body.detail || ("HTTP " + resp.status));
+    }
+    resultEl.textContent = body.text || JSON.stringify(body, null, 2);
+    setStatus("Done.");
+  } catch (err) {
+    setStatus("");
+    setError("Transcription failed: " + err.message);
+  }
+}
+
 startBtn.addEventListener("click", startRecording);
 stopBtn.addEventListener("click", stopRecording);
+sourceRadios.forEach((r) => r.addEventListener("change", updateSourceUI));
+transcribeFileBtn.addEventListener("click", transcribeFile);
+updateSourceUI();
 refreshForm();
 </script>
 </body>
