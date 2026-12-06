@@ -405,3 +405,13 @@ def test_frontend_includes_markdown_renderer(client):
     assert "function renderMarkdown" in resp.text
     assert "function escapeHtml" in resp.text
     assert ".innerHTML = renderMarkdown" in resp.text
+
+
+def test_desktop_main_launches_backend_command(client):
+    from pathlib import Path
+
+    main_js = Path(__file__).resolve().parent.parent.parent / "desktop" / "main.js"
+    src = main_js.read_text(encoding="utf-8")
+    assert '"-m", "uvicorn", "app.main:app"' in src
+    assert "/api/health" in src
+    assert "requestSingleInstanceLock" in src

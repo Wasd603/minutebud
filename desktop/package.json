@@ -1,0 +1,54 @@
+{
+  "name": "minutebud-desktop",
+  "productName": "minutebud",
+  "version": "0.1.0",
+  "description": "minutebud — meeting transcript creator (desktop shell)",
+  "main": "main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  },
+  "build": {
+    "appId": "com.minutebud.app",
+    "files": [
+      "main.js"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend",
+        "to": "backend",
+        "filter": [
+          "**/*",
+          "!tests/**",
+          "!__pycache__/**",
+          "!data/**",
+          "!vendor/**"
+        ]
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.productivity"
+    }
+  },
+  "dependencies": {
+    "electron-builder": "^26.18.0"
+  }
+}
