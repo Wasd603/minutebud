@@ -21,6 +21,8 @@ Use this structure:
 2-4 sentence overview.
 # Key points
 Bullet list of the main topics and decisions.
+# Discussion and conclusions
+Bullets for each notable thread: what was discussed, the arguments raised, and the conclusion reached. Write "None identified." if there are none.
 # Action items
 Bullet list with owner (if mentioned) and deadline (if mentioned). Write "None identified." if there are none.
 # Open questions
