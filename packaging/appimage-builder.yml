@@ -48,6 +48,6 @@ AppDir:
 
 AppImage:
   arch: x86_64
-  file_name: 'minutebud-v${APP_VERSION}_x86_64.AppImage'
+  file_name: !ENV 'minutebud-v${APP_VERSION}_x86_64.AppImage'
   update-information: 'gh-releases-z|Wasd603|minutebud|latest|minutebud-*.AppImage'
   sign-key: None

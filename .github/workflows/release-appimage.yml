@@ -78,7 +78,7 @@ jobs:
           cat > /tmp/notes.md <<"__NOTES_EOF__"
           First release of minutebud.
 
-          Self-contained AppImage (x86_64, Ubuntu 22.04 baseline) bundling the
+          Self-contained AppImage (x86_64, Ubuntu 24.04 baseline) bundling the
           FastAPI backend, a CPU build of the whisper.cpp `whisper-cli`, and
           the browser capture page. Models are downloaded in-app on first use.
 
@@ -94,7 +94,11 @@ jobs:
           __NOTES_EOF__
           sed -i "s/__TAG__/$TAG/g" /tmp/notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/*.AppImage --clobber
+            for ASSET in $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.[].name'); do
+              gh release delete-asset "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --yes || true
+            done
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file /tmp/notes.md --latest
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/*.AppImage
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" dist/*.AppImage \
               --title "minutebud $TAG" \
