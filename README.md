@@ -4,6 +4,40 @@ Meeting transcript creator built on [whisper.cpp](https://github.com/ggml-org/wh
 with speaker identification, GPU acceleration and custom models.
 Target languages: **English, Hungarian, Romanian**.
 
+## Desktop app (Electron)
+
+A minimal Electron shell in `desktop/` turns minutebud into a desktop
+app: it starts the Python backend as a child process on a free localhost
+port, waits for `/api/health`, and opens the app in a window (no
+browser or terminal needed).
+
+### Run from the repo
+
+```bash
+# one-time setup
+pip install -r backend/requirements.txt
+backend/scripts/build_whisper.sh
+cd desktop && npm install
+
+npm start
+```
+
+### Package installers
+
+```bash
+cd desktop && npm run dist
+```
+
+Builds a Linux AppImage / Windows installer / macOS dmg (on the
+respective OS) with the backend bundled as app resources. Python 3.12+
+must be available on the target machine; the whisper binary and data
+(models, recordings, API key) stay outside the package under
+`backend/data/` or the paths configured with `MINUTEBUD_` variables.
+
+Environment overrides: `MINUTEBUD_PYTHON` (python binary, default
+`python3`/`python`), `MINUTEBUD_BACKEND_DIR` (backend to launch),
+`MINUTEBUD_PORT` (fixed port instead of a random free one).
+
 ## Backend
 
 Python (FastAPI) service in `backend/` that wraps a locally built `whisper-cli`

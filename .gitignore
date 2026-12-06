@@ -6,3 +6,5 @@ backend/vendor/
 backend/data/
 *.bin
 *.part
+desktop/node_modules/
+desktop/dist/
