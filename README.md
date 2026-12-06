@@ -21,7 +21,10 @@ backend/scripts/build_whisper.sh
 uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-Interactive API docs are available at `/docs`.
+Interactive API docs are available at `/docs`, and a built-in capture page
+at `/capture` records audio in the browser with a selectable source
+(**microphone** via `getUserMedia`, or **device / tab audio** via
+`getDisplayMedia` screen-share audio) and sends it straight to `/api/transcribe`.
 
 ### Model management (in-app)
 
