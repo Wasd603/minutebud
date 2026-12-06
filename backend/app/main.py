@@ -16,7 +16,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    app = FastAPI(title="minutebud backend", version="0.1.0")
+    app = FastAPI(title="minutebud backend", version="0.2.0")
     app.state.settings = settings
     app.state.manager = ModelManager(
         models_dir=settings.models_dir,

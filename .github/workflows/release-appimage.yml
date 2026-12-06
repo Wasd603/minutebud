@@ -93,15 +93,17 @@ jobs:
           (English, Hungarian, Romanian).
           __NOTES_EOF__
           sed -i "s/__TAG__/$TAG/g" /tmp/notes.md
+          sha256sum dist/minutebud-*.AppImage > dist/SHA256SUMS.txt
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             for ASSET in $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.[].name'); do
               gh release delete-asset "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --yes || true
             done
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
               --notes-file /tmp/notes.md --latest --draft=false
-            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/*.AppImage
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/minutebud-*.AppImage dist/SHA256SUMS.txt
           else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" dist/*.AppImage \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              dist/minutebud-*.AppImage dist/SHA256SUMS.txt \
               --title "minutebud $TAG" \
               --notes-file /tmp/notes.md \
               --latest
